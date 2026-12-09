@@ -1,5 +1,3 @@
-"""Workflow for listing archive symbols."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -18,7 +16,6 @@ if TYPE_CHECKING:
 def _format_filter_values(
     symbol_filter: SymbolFilter | None,
 ) -> tuple[str | None, bool, bool, str | None]:
-    """Return stable logging fields for the active symbol filter."""
     if symbol_filter is None:
         return None, False, False, None
 
@@ -33,12 +30,6 @@ def _format_filter_values(
 
 
 class ArchiveListSymbolsWorkflow:
-    """Workflow for listing available symbols from the archive.
-
-    Fetches raw symbols via :class:`ArchiveClient`, infers typed metadata
-    per market type, and optionally applies a typed symbol filter.
-    """
-
     def __init__(
         self,
         market_type: MarketType,
@@ -47,16 +38,6 @@ class ArchiveListSymbolsWorkflow:
         symbol_filter: SymbolFilter | None = None,
         client: ArchiveClient | None = None,
     ) -> None:
-        """Initialize the workflow.
-
-        Args:
-            market_type: Market type to query.
-            data_freq: Partition frequency.
-            data_type: Dataset type.
-            symbol_filter: Optional typed symbol filter for inferred metadata.
-            client: Optional pre-configured archive client. A default
-                :class:`ArchiveClient` is created when ``None``.
-        """
         self.market_type = market_type
         self.data_freq = data_freq
         self.data_type = data_type
@@ -64,12 +45,7 @@ class ArchiveListSymbolsWorkflow:
         self.client = client or ArchiveClient()
 
     async def run(self) -> ListSymbolsResult:
-        """Execute the workflow and return structured symbol results.
-
-        Returns:
-            Raw symbols in archive order, with matched symbols, inference failures,
-            and filter exclusions.
-        """
+        """Keep raw names in archive order and distinguish inference failures from exclusions."""
         quote_assets, exclude_leverage, exclude_stable_pairs, contract_type = _format_filter_values(
             self.symbol_filter
         )

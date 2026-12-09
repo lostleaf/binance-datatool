@@ -64,8 +64,11 @@ binance-datatool list-symbols spot --freq monthly --quote USDT --exclude-stables
 
 - To choose a dataset, check [availability by market type and archive frequency][datasets],
   then use `list-files` to see which archives Binance publishes for a symbol.
-- Run `binance-datatool --help` to list commands. For options and JSON output, see the [CLI reference][cli].
-- To work on Binance DataTool, see the [contributor guide][contributing].
+- Run `binance-datatool <command> --help` for options. For scripts, see the
+  [text output formats][text-output] and [JSON fields and exit codes][json].
+- For Python, start with the [typed common, archive and workflow interfaces][python].
+- To contribute, follow the [project instructions][contributing]. For changes between releases,
+  see the [migration notes][migration].
 
 ## Feedback
 
@@ -78,6 +81,9 @@ note which version includes it.
 
 [skill]: https://github.com/lostleaf/binance-datatool/blob/main/skills/binance-datatool/SKILL.md
 [datasets]: https://github.com/lostleaf/binance-datatool/blob/main/skills/binance-datatool/references/archive-availability.md#datasets-by-market-type
-[cli]: https://github.com/lostleaf/binance-datatool/blob/main/docs/reference/cli/archive.md
-[contributing]: https://github.com/lostleaf/binance-datatool/blob/main/docs/README.md
+[text-output]: https://github.com/lostleaf/binance-datatool/blob/main/skills/binance-datatool/SKILL.md#text-output
+[json]: https://github.com/lostleaf/binance-datatool/blob/main/skills/binance-datatool/references/json-results.md
+[python]: https://github.com/lostleaf/binance-datatool/blob/main/docs/architecture.md#python-interfaces
+[migration]: https://github.com/lostleaf/binance-datatool/blob/main/docs/migration.md
+[contributing]: https://github.com/lostleaf/binance-datatool/blob/main/AGENTS.md
 [issues]: https://github.com/lostleaf/binance-datatool/issues

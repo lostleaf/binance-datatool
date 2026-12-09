@@ -1,5 +1,3 @@
-"""Tests for shared progress reporters."""
-
 from __future__ import annotations
 
 import sys
@@ -16,13 +14,11 @@ from binance_datatool.common.progress import (
 
 
 def test_make_reporter_returns_requested_type() -> None:
-    """Reporter factory should choose between log and tqdm implementations."""
     assert isinstance(make_reporter(False, total=1, description="x"), LogReporter)
     assert isinstance(make_reporter(True, total=1, description="x"), TqdmReporter)
 
 
 def test_tqdm_reporter_rejects_nested_instances() -> None:
-    """Nested tqdm reporters in one process should fail fast."""
     outer = TqdmReporter(total=1, description="outer")
     inner = TqdmReporter(total=1, description="inner")
 
@@ -34,7 +30,6 @@ def test_tqdm_reporter_rejects_nested_instances() -> None:
 
 
 def test_default_log_sampling_remains_proportional_to_total() -> None:
-    """Listing and scanning callers retain their existing sampled cadence."""
     messages = []
     sink_id = logger.add(messages.append, format="{message}")
     try:
@@ -49,7 +44,6 @@ def test_default_log_sampling_remains_proportional_to_total() -> None:
 
 
 def test_tqdm_reporter_preserves_library_sink_diagnostics(capsys) -> None:
-    """Library-owned sinks retain diagnostic payloads and filtering during a bar."""
     sink_id = logger.add(
         sys.stderr,
         format="{extra[symbol]} {message}",
@@ -71,7 +65,6 @@ def test_tqdm_reporter_preserves_library_sink_diagnostics(capsys) -> None:
 @pytest.mark.parametrize("reporter_type", [LogReporter, TqdmReporter])
 @pytest.mark.parametrize("aborted", [False, True])
 def test_reporter_preserves_counters_and_exit_summary(reporter_type, aborted, capsys) -> None:
-    """Both reporters retain weighted counters and emit complete or aborted outcomes."""
     messages = []
     sink_id = logger.add(messages.append, format="{message}")
     reporter = reporter_type(total=5, description="archive-work")

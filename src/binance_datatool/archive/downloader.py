@@ -1,5 +1,3 @@
-"""Aria2-backed archive download helpers."""
-
 from __future__ import annotations
 
 import os
@@ -35,7 +33,10 @@ class Aria2NotFoundError(FileNotFoundError):
 
 @dataclass(slots=True, frozen=True)
 class DownloadRequest:
-    """Single direct-download request for aria2."""
+    """Set local_path.name to the filename aria2 derives from the URL.
+
+    The downloader passes only the destination directory to aria2.
+    """
 
     url: str
     local_path: Path
@@ -43,19 +44,15 @@ class DownloadRequest:
 
 @dataclass(slots=True)
 class Aria2DownloadResult:
-    """Aggregated result for one aria2 download run."""
-
     requested: int
     failed_requests: list[DownloadRequest]
 
     @property
     def succeeded(self) -> int:
-        """Return the number of successful requests."""
         return self.requested - len(self.failed_requests)
 
 
 def _find_aria2c() -> str:
-    """Return the ``aria2c`` executable path or raise a dedicated error."""
     executable = shutil.which("aria2c")
     if executable is None:
         raise Aria2NotFoundError("aria2c executable not found in PATH.")
@@ -66,12 +63,10 @@ def _chunk_requests(
     requests: Sequence[DownloadRequest],
     batch_size: int,
 ) -> list[list[DownloadRequest]]:
-    """Split requests into fixed-size batches."""
     return [list(requests[i : i + batch_size]) for i in range(0, len(requests), batch_size)]
 
 
 def _build_env(*, inherit_proxy: bool) -> dict[str, str] | None:
-    """Build the subprocess environment for aria2."""
     if inherit_proxy:
         return None
 
@@ -82,7 +77,6 @@ def _build_env(*, inherit_proxy: bool) -> dict[str, str] | None:
 
 
 def _write_input_file(requests: Sequence[DownloadRequest]) -> Path:
-    """Create an aria2 input file for one batch."""
     with tempfile.NamedTemporaryFile(
         mode="w",
         encoding="utf-8",
@@ -104,7 +98,6 @@ def _run_batch(
     concurrency: int,
     stdout_to_stderr: bool,
 ) -> int:
-    """Run aria2 for a single batch and return its exit code."""
     input_file_path = _write_input_file(requests)
     try:
         cmd = [
@@ -133,11 +126,6 @@ def _run_batch(
 
 
 def _is_download_complete(request: DownloadRequest) -> bool:
-    """Check whether a single download request completed successfully.
-
-    A file is considered complete when it exists on disk and has no
-    leftover aria2 control file (which indicates a partial download).
-    """
     if not request.local_path.exists():
         return False
     control_file = request.local_path.with_name(request.local_path.name + ".aria2")
@@ -147,7 +135,6 @@ def _is_download_complete(request: DownloadRequest) -> bool:
 def _find_missing_requests(
     requests: Sequence[DownloadRequest],
 ) -> list[DownloadRequest]:
-    """Return only the requests whose files were not fully downloaded."""
     return [r for r in requests if not _is_download_complete(r)]
 
 
@@ -161,19 +148,11 @@ def download_archive_files(
     progress_bar: bool = False,
     stdout_to_stderr: bool = False,
 ) -> Aria2DownloadResult:
-    """Download requests with aria2 using per-file retry semantics.
+    """Download in batches of at most 512. A failed batch retries only incomplete objects.
 
-    Args:
-        requests: Direct download requests to execute.
-        inherit_proxy: Whether aria2 should inherit proxy-related env vars.
-        concurrency: Number of concurrent aria2 downloads.
-        batch_size: Number of files per aria2 batch, capped at 512 for progress.
-        max_tries: Maximum retry rounds for failed batches.
-        progress_bar: Whether to render an interactive tqdm progress bar.
-        stdout_to_stderr: Forward child stdout to stderr after each batch, keeping stdout clean.
-
-    Returns:
-        Aggregated aria2 result.
+    batch_size and concurrency must be positive. max_tries includes the first attempt.
+    An empty request sequence needs no aria2. A nonempty one raises Aria2NotFoundError
+    if aria2c is unavailable. Set stdout_to_stderr to forward child stdout after each batch.
     """
     return _download_archive_files(
         requests,
@@ -189,16 +168,10 @@ def download_archive_files(
 def prepare_archive_downloader(
     *, stdout_to_stderr: bool = False
 ) -> Callable[..., Aria2DownloadResult]:
-    """Resolve aria2 before archive mutations and return a ready download callable.
+    """Resolve aria2c before modifying the archive, raising Aria2NotFoundError if unavailable.
 
-    Args:
-        stdout_to_stderr: Forward child stdout to stderr after each batch.
-
-    Returns:
-        Download callable with the same arguments as ``download_archive_files``.
-
-    Raises:
-        Aria2NotFoundError: If aria2c is unavailable in PATH.
+    The returned download_archive_files-compatible callable reuses the executable path.
+    stdout_to_stderr sets its default child-output routing.
     """
     return partial(
         _download_archive_files,
@@ -218,7 +191,6 @@ def _download_archive_files(
     stdout_to_stderr: bool = False,
     executable: str | None = None,
 ) -> Aria2DownloadResult:
-    """Execute requests using a prepared executable or resolve one for standalone calls."""
     if concurrency < 1:
         raise ValueError("concurrency must be at least 1")
     if batch_size < 1:
@@ -256,7 +228,6 @@ def _download_archive_files(
                     reporter.tick(ProgressEvent(name=batch_label, ok=True, count=len(batch)))
                     continue
 
-                # aria2 returned non-zero — check which files are actually missing.
                 batch_missing = _find_missing_requests(batch)
                 batch_ok_count = len(batch) - len(batch_missing)
 

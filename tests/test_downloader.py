@@ -1,5 +1,3 @@
-"""Tests for the aria2 archive downloader."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -23,7 +21,6 @@ if TYPE_CHECKING:
 
 
 def test_download_archive_files_raises_when_aria2_is_missing(monkeypatch, tmp_path) -> None:
-    """A dedicated error should be raised when aria2c is unavailable."""
     monkeypatch.setattr("shutil.which", lambda name: None)
 
     def unexpected_run(*args, **kwargs):
@@ -43,14 +40,13 @@ def test_download_archive_files_raises_when_aria2_is_missing(monkeypatch, tmp_pa
 
 
 def test_download_archive_files_strips_proxy_env_by_default(monkeypatch, tmp_path) -> None:
-    """Default aria2 runs should remove proxy-related environment variables."""
     commands: list[tuple[list[str], dict[str, str] | None]] = []
 
     monkeypatch.setenv("HTTP_PROXY", "http://proxy.example")
     monkeypatch.setenv("HTTPS_PROXY", "https://proxy.example")
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/aria2c")
 
-    def fake_run(cmd, check, env):  # noqa: ANN001
+    def fake_run(cmd, check, env):
         commands.append((cmd, env))
         return SimpleNamespace(returncode=0)
 
@@ -79,12 +75,11 @@ def test_download_archive_files_strips_proxy_env_by_default(monkeypatch, tmp_pat
 
 
 def test_download_archive_files_can_inherit_proxy_env(monkeypatch, tmp_path) -> None:
-    """The proxy flag should allow aria2 to inherit the process environment."""
     seen_envs: list[dict[str, str] | None] = []
 
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/aria2c")
 
-    def fake_run(cmd, check, env):  # noqa: ANN001
+    def fake_run(cmd, check, env):
         del cmd, check
         seen_envs.append(env)
         return SimpleNamespace(returncode=0)
@@ -105,17 +100,15 @@ def test_download_archive_files_can_inherit_proxy_env(monkeypatch, tmp_path) -> 
 
 
 def test_download_archive_files_retries_only_missing_files(monkeypatch, tmp_path) -> None:
-    """When aria2 fails but some files land on disk, only missing files are retried."""
     call_count = 0
 
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/aria2c")
 
-    def fake_run(cmd, check, env):  # noqa: ANN001
+    def fake_run(cmd, check, env):
         nonlocal call_count
         del cmd, check, env
         call_count += 1
         if call_count == 1:
-            # Simulate: first batch fails but file-0 lands on disk.
             (tmp_path / "file-0.zip").write_bytes(b"ok")
             return SimpleNamespace(returncode=1)
         return SimpleNamespace(returncode=0)
@@ -136,31 +129,25 @@ def test_download_archive_files_retries_only_missing_files(monkeypatch, tmp_path
         max_tries=3,
     )
 
-    # Batch 1 (file-0, file-1) fails; file-0 exists, only file-1 retried.
-    # Batch 2 (file-2) succeeds.
-    # Retry round: file-1 only → succeeds.
     assert call_count == 3
     assert result.succeeded == 3
     assert result.failed_requests == []
 
 
 def test_download_archive_files_partial_download_detected(monkeypatch, tmp_path) -> None:
-    """A file with a leftover .aria2 control file is treated as incomplete."""
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/aria2c")
 
     call_count = 0
 
-    def fake_run(cmd, check, env):  # noqa: ANN001
+    def fake_run(cmd, check, env):
         nonlocal call_count
         del cmd, check, env
         call_count += 1
         if call_count == 1:
-            # file-0 downloaded fully; file-1 is partial (has .aria2 control file).
             (tmp_path / "file-0.zip").write_bytes(b"ok")
             (tmp_path / "file-1.zip").write_bytes(b"partial")
             (tmp_path / "file-1.zip.aria2").write_bytes(b"ctrl")
             return SimpleNamespace(returncode=1)
-        # Retry succeeds; clean up the control file.
         (tmp_path / "file-1.zip.aria2").unlink(missing_ok=True)
         return SimpleNamespace(returncode=0)
 
@@ -180,17 +167,12 @@ def test_download_archive_files_partial_download_detected(monkeypatch, tmp_path)
     assert result.failed_requests == []
 
 
-# --- Unit tests for helper functions ---
-
-
 def test_is_download_complete_missing_file(tmp_path: Path) -> None:
-    """A file that does not exist is not complete."""
     req = DownloadRequest(url="https://example.com/a.zip", local_path=tmp_path / "a.zip")
     assert _is_download_complete(req) is False
 
 
 def test_is_download_complete_full_file(tmp_path: Path) -> None:
-    """A file that exists without a control file is complete."""
     target = tmp_path / "a.zip"
     target.write_bytes(b"data")
     req = DownloadRequest(url="https://example.com/a.zip", local_path=target)
@@ -198,7 +180,6 @@ def test_is_download_complete_full_file(tmp_path: Path) -> None:
 
 
 def test_is_download_complete_partial_file(tmp_path: Path) -> None:
-    """A file with a sibling .aria2 control file is not complete."""
     target = tmp_path / "a.zip"
     target.write_bytes(b"partial")
     (tmp_path / "a.zip.aria2").write_bytes(b"ctrl")
@@ -207,7 +188,6 @@ def test_is_download_complete_partial_file(tmp_path: Path) -> None:
 
 
 def test_find_missing_requests_filters_correctly(tmp_path: Path) -> None:
-    """Only requests with missing or incomplete files should be returned."""
     (tmp_path / "exists.zip").write_bytes(b"ok")
     (tmp_path / "partial.zip").write_bytes(b"partial")
     (tmp_path / "partial.zip.aria2").write_bytes(b"ctrl")
@@ -228,7 +208,6 @@ def test_find_missing_requests_filters_correctly(tmp_path: Path) -> None:
 def test_download_progress_advances_within_512_files(
     monkeypatch, tmp_path, capsys, progress_bar, batch_options
 ) -> None:
-    """Large downloads should expose every batch through logs and the bar."""
     batch_lengths = []
     visible_counts = []
     reporters = []
@@ -293,13 +272,11 @@ def test_download_progress_advances_within_512_files(
 
 @pytest.mark.parametrize("concurrency", [0, -1])
 def test_download_rejects_invalid_concurrency(concurrency) -> None:
-    """Importable downloads reject invalid concurrency even for an empty plan."""
     with pytest.raises(ValueError):
         download_archive_files([], inherit_proxy=False, concurrency=concurrency)
 
 
 def test_download_preserves_failed_counts_after_per_file_retries(monkeypatch, tmp_path) -> None:
-    """Retry exhaustion preserves successes and retries only incomplete files."""
     inputs = []
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/aria2c")
 
@@ -329,7 +306,6 @@ def test_download_preserves_failed_counts_after_per_file_retries(monkeypatch, tm
 def test_standalone_download_routes_child_output(
     monkeypatch, tmp_path, capsys, stdout_to_stderr
 ) -> None:
-    """Standalone callers retain optional child-output routing after backend preparation."""
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/aria2c")
 
     def fake_run(cmd, **kwargs):

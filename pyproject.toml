@@ -63,7 +63,7 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-extend-select = ["W", "I", "UP", "B", "SIM", "TC"]
+extend-select = ["W", "I", "UP", "B", "SIM", "TC", "RUF100", "PGH003", "PGH004"]
 future-annotations = true
 
 [tool.ruff.lint.per-file-ignores]

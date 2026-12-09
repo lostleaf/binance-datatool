@@ -1,5 +1,3 @@
-"""Shared test fixtures and pytest configuration."""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -13,8 +11,6 @@ from binance_datatool.archive import ArchiveFile
 
 
 class FakeArchiveClient:
-    """Programmable stub for ArchiveClient-based tests."""
-
     def __init__(
         self,
         *,
@@ -73,7 +69,6 @@ class FakeArchiveClient:
 
 @pytest.fixture
 def sample_archive_files() -> list[ArchiveFile]:
-    """Return representative archive files for list-files tests."""
     return [
         ArchiveFile(
             key="data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-03.zip",
@@ -134,7 +129,6 @@ def listing_timeout_http(monkeypatch, sample_archive_files) -> dict[str, int]:
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Register local pytest options."""
     parser.addoption(
         "--run-integration",
         action="store_true",
@@ -144,7 +138,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Skip integration tests unless explicitly requested."""
     if config.getoption("--run-integration"):
         return
 

@@ -1,31 +1,20 @@
-"""Shared constants for the binance_datatool package."""
-
-# Base URL for S3-compatible HTTP listing of the Binance public data archive.
 S3_LISTING_PREFIX = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
 
-# Base URL for direct archive file downloads from the Binance public data archive.
 S3_DOWNLOAD_PREFIX = "https://data.binance.vision"
 
-# Default timeout in seconds for a single HTTP request to the S3 listing endpoint.
 S3_HTTP_TIMEOUT_SECONDS = 15
 
-# Quote assets observed in Binance spot and USDⓈ-M symbols.
 # Ordering is significant: longer suffixes must be matched before shorter ones.
 # fmt: off
 QUOTE_ASSETS: tuple[str, ...] = (
-    # 7 chars
     "USDSOLD",
-    # 5 chars
     "FDUSD", "RLUSD",
-    # 4 chars
     "AEUR", "BIDR", "BKRW", "BUSD", "BVND", "DOGE", "EURI", "GYEN",
     "IDRT", "TUSD", "USD1", "USDC", "USDP", "USDS", "USDT",
-    # 3 chars
     "AED", "ARS", "AUD", "BNB", "BRL", "BTC", "COP", "CZK", "DAI", "DOT",
     "ETH", "EUR", "GBP", "IDR", "JPY", "KZT", "MXN", "NGN", "PAX", "PLN",
     "RON", "RUB", "SOL", "THB", "TRX", "TRY", "UAH", "USD", "UST", "VAI",
     "XRP", "ZAR",
-    # 1 char
     "U",
 )
 # fmt: on

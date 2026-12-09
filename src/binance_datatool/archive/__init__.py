@@ -1,5 +1,3 @@
-"""Archive access helpers."""
-
 from binance_datatool.archive.checksum import (
     VerifyFileResult,
     calc_sha256,

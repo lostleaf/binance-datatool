@@ -35,6 +35,17 @@ only by contract type.
 Use `list-files` to confirm which ZIPs exist for the exact selection. Both listing commands
 work without an Archive home.
 
+## Text output
+
+For shell pipelines, omit `--json`. `list-symbols` prints one symbol per line.
+`list-files` and `verify --dry-run` print paths relative to the selected dataset
+prefix, starting with the symbol. Both TSV formats below have no header row.
+
+| Command | Columns in order, separated by tabs |
+|---------|-------------------------------------|
+| `list-files --long` | Size in bytes, last-modified time in UTC (`YYYY-MM-DDTHH:MM:SSZ`), relative path |
+| `download --dry-run` | Reason (`new` or `updated`), size in bytes, relative path |
+
 ## Choose the local folder
 
 Use the same folder for `download` and `verify` throughout the task, including dry-runs.

@@ -1,5 +1,3 @@
-"""Archive CLI commands."""
-
 from __future__ import annotations
 
 import asyncio
@@ -134,7 +132,6 @@ def list_symbols_command(
 
 
 def _resolve_symbols(symbols: list[str] | None) -> list[str]:
-    """Resolve symbol inputs from CLI arguments or piped stdin."""
     if symbols:
         return [symbol.strip().upper() for symbol in symbols if symbol.strip()]
 
@@ -145,7 +142,6 @@ def _resolve_symbols(symbols: list[str] | None) -> list[str]:
 
 
 def _validate_interval(data_type: DataType, interval: str | None) -> None:
-    """Validate whether an interval matches the selected data type."""
     try:
         validate_interval(data_type, interval)
     except ValueError as exc:
@@ -166,7 +162,6 @@ def _matches_output_filter(
     only_zip: bool,
     only_checksum: bool,
 ) -> bool:
-    """Return whether a listed file should be printed."""
     if only_zip:
         return not key.endswith(".CHECKSUM")
     if only_checksum:
@@ -180,7 +175,6 @@ def _format_relative_path(
     data_freq: DataFrequency,
     data_type: DataType,
 ) -> str:
-    """Format a key relative to the shared archive prefix."""
     prefix = "/".join(archive_path_parts(market_type, data_freq, data_type)) + "/"
     return key.removeprefix(prefix)
 
@@ -193,13 +187,11 @@ def _format_local_relative_path(
     data_freq: DataFrequency,
     data_type: DataType,
 ) -> str:
-    """Format a local archive path relative to the shared archive prefix."""
     prefix = archive_home.joinpath(*archive_path_parts(market_type, data_freq, data_type))
     return str(path.relative_to(prefix))
 
 
 def _warn_if_empty_remote(*, total_remote: int, has_failures: bool) -> None:
-    """Print a heuristic warning for empty remote results."""
     if total_remote != 0 or has_failures:
         return
 
@@ -213,7 +205,6 @@ def _warn_if_empty_remote(*, total_remote: int, has_failures: bool) -> None:
 
 
 def _warn_if_empty_local_scan(*, total_zips: int) -> None:
-    """Print a warning when verify did not find any local zip files."""
     if total_zips != 0:
         return
 
@@ -227,7 +218,6 @@ def _warn_if_empty_local_scan(*, total_zips: int) -> None:
 
 
 def _resolve_archive_home(ctx: typer.Context) -> Path:
-    """Resolve the archive home directory for commands that use local files."""
     override = ctx.obj.get("archive_home_override")
 
     try:
@@ -238,13 +228,11 @@ def _resolve_archive_home(ctx: typer.Context) -> Path:
 
 
 def _print_listing_errors(listing_errors: Sequence[SymbolListingError]) -> None:
-    """Print per-symbol listing errors to stderr."""
     for entry in listing_errors:
         logger.error("{}: {}", entry.symbol, entry.error)
 
 
 def _finalize_download_result(result: DiffResult | DownloadResult) -> None:
-    """Emit shared warnings and exit status for download-style commands."""
     _print_listing_errors(result.listing_errors)
     _warn_if_empty_remote(
         total_remote=result.total_remote,

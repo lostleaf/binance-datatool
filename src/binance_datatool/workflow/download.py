@@ -1,5 +1,3 @@
-"""Workflow for downloading archive files."""
-
 from __future__ import annotations
 
 import os
@@ -29,8 +27,6 @@ if TYPE_CHECKING:
 
 
 class ArchiveDownloadWorkflow:
-    """Workflow for diffing and downloading archive files to the local archive store."""
-
     def __init__(
         self,
         market_type: MarketType,
@@ -47,22 +43,12 @@ class ArchiveDownloadWorkflow:
         concurrency: int = 64,
         stdout_to_stderr: bool = False,
     ) -> None:
-        """Initialize the download workflow.
+        """Require positive transfer concurrency.
 
-        Args:
-            market_type: Market type to query.
-            data_freq: Partition frequency.
-            data_type: Dataset type.
-            symbols: Symbols to download, preserving caller order.
-            archive_home: Root directory for local archive data storage.
-            interval: Interval directory for kline-class data types.
-            dry_run: When ``True``, compute the diff without downloading.
-            inherit_aria2_proxy: Whether aria2c should inherit proxy env vars.
-            concurrency: Number of concurrent aria2 downloads.
-            progress_bar: Whether to display a tqdm progress bar on stderr.
-            client: Optional pre-configured archive client.
-            download_func: Optional alternate download callable; skips built-in preparation.
-            stdout_to_stderr: Route built-in downloader child stdout to stderr.
+        An injected download_func bypasses aria2 preparation. It receives the list of
+        DownloadRequest objects as its first positional argument and inherit_proxy,
+        concurrency and progress_bar as keyword arguments. stdout_to_stderr controls
+        child output only for the built-in downloader.
         """
         if concurrency < 1:
             raise ValueError("concurrency must be at least 1")
@@ -81,7 +67,6 @@ class ArchiveDownloadWorkflow:
         self.stdout_to_stderr = stdout_to_stderr
 
     def _build_diff_result(self, list_result: ListFilesResult) -> DiffResult:
-        """Compute the download diff from remote file listings."""
         to_download: list[DiffEntry] = []
         skipped = 0
         listing_errors: list[SymbolListingError] = []
@@ -140,7 +125,6 @@ class ArchiveDownloadWorkflow:
         )
 
     def _invalidate_verified_markers(self, entries: Sequence[DiffEntry]) -> None:
-        """Delete stale verify markers for updated zip or checksum files."""
         targets_by_dir: dict[Path, set[str]] = defaultdict(set)
         for entry in entries:
             if entry.reason != "updated":
@@ -157,22 +141,14 @@ class ArchiveDownloadWorkflow:
 
     @staticmethod
     def _delete_updated_files(entries: Sequence[DiffEntry]) -> None:
-        """Remove local files that are scheduled for re-download.
-
-        Deleting stale copies before the download starts ensures that the
-        downloader's per-file existence check treats every request uniformly
-        as a "file does not yet exist" scenario.
-        """
+        """A stale file could otherwise pass the completeness check after a failed batch."""
         for entry in entries:
             if entry.reason == "updated":
                 entry.local_path.unlink(missing_ok=True)
 
     async def run(self) -> DiffResult | DownloadResult:
-        """Execute the workflow and return either a diff or a download result.
-
-        Returns:
-            :class:`DiffResult` when ``dry_run`` is enabled, otherwise
-            :class:`DownloadResult` with aggregated counts and errors.
+        """Return a read-only remote/local diff for a dry-run. Otherwise replace updated objects,
+        invalidate their markers and return transfer counts and per-symbol listing errors.
         """
         list_workflow = ArchiveListFilesWorkflow(
             market_type=self.market_type,

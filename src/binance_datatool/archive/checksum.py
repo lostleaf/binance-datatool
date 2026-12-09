@@ -1,5 +1,3 @@
-"""Archive checksum helpers."""
-
 from __future__ import annotations
 
 import hashlib
@@ -13,15 +11,13 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True)
 class VerifyFileResult:
-    """Single-file verification outcome."""
-
     zip_path: Path
     passed: bool
     detail: str
 
 
 def calc_sha256(file_path: Path) -> str:
-    """Calculate the SHA256 digest for a file."""
+    """Return the lowercase hexadecimal SHA256 digest."""
     with file_path.open("rb") as file_obj:
         return hashlib.file_digest(file_obj, "sha256").hexdigest()
 
@@ -47,11 +43,11 @@ def read_expected_checksum(zip_path: Path) -> str:
 
 
 def verify_single_file(zip_path: Path) -> VerifyFileResult:
-    """Verify a single zip file against its sibling checksum file."""
+    """Return a failed result with a diagnostic on read errors or a digest mismatch."""
     try:
         expected = read_expected_checksum(zip_path)
         actual = calc_sha256(zip_path)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return VerifyFileResult(zip_path=zip_path, passed=False, detail=str(exc))
 
     if actual == expected:

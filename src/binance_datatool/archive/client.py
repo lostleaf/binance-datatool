@@ -1,5 +1,3 @@
-"""S3 directory listing client for data.binance.vision."""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,12 +26,10 @@ def _build_prefix(
     data_freq: DataFrequency,
     data_type: DataType,
 ) -> str:
-    """Build an S3 prefix for a market archive directory."""
     return "/".join(archive_path_parts(market_type, data_freq, data_type)) + "/"
 
 
 def _build_listing_url(prefix: str, marker: str | None = None) -> str:
-    """Build an S3 bucket listing URL for a prefix."""
     query: dict[str, str] = {"delimiter": "/", "prefix": prefix}
     if marker is not None:
         query["marker"] = marker
@@ -41,12 +37,10 @@ def _build_listing_url(prefix: str, marker: str | None = None) -> str:
 
 
 def _namespace(root: ElementTree.Element) -> str:
-    """Return the expanded namespace prefix, or empty text for unqualified XML."""
     return root.tag.rpartition("}")[0] + "}" if root.tag.startswith("{") else ""
 
 
 def _required_text(element: ElementTree.Element, tag: str) -> str:
-    """Read a required S3 field with the previous parser's whitespace handling."""
     text = element.findtext(tag)
     if text is None:
         msg = f"Missing S3 XML field: {tag}"
@@ -55,7 +49,6 @@ def _required_text(element: ElementTree.Element, tag: str) -> str:
 
 
 def _extract_prefixes(root: ElementTree.Element) -> list[str]:
-    """Extract child prefixes from an S3 listing page."""
     namespace = _namespace(root)
     return [
         _required_text(entry, f"{namespace}Prefix")
@@ -64,7 +57,6 @@ def _extract_prefixes(root: ElementTree.Element) -> list[str]:
 
 
 def _extract_files(root: ElementTree.Element) -> list[ArchiveFile]:
-    """Extract file metadata from an S3 listing page."""
     namespace = _namespace(root)
     key_tag = f"{namespace}Key"
     size_tag = f"{namespace}Size"
@@ -82,12 +74,10 @@ def _extract_files(root: ElementTree.Element) -> list[ArchiveFile]:
 
 
 def _is_truncated(root: ElementTree.Element) -> bool:
-    """Return whether the S3 listing response is truncated."""
     return root.findtext(f"{_namespace(root)}IsTruncated", "false").strip().lower() == "true"
 
 
 def _next_marker(root: ElementTree.Element, *, file_listing: bool) -> str | None:
-    """Return the explicit next marker or the last emitted prefix or key."""
     namespace = _namespace(root)
     marker = root.findtext(f"{namespace}NextMarker")
     if marker and marker.strip():
@@ -101,13 +91,12 @@ def _next_marker(root: ElementTree.Element, *, file_listing: bool) -> str | None
 
 
 def _extract_symbol(prefix: str) -> str:
-    """Extract the last non-empty path segment from a prefix."""
     return prefix.rstrip("/").rsplit("/", maxsplit=1)[-1]
 
 
 @dataclass(slots=True, frozen=True)
 class ArchiveFile:
-    """Metadata for a single file on the Binance public data archive."""
+    """An S3 object key, size in bytes and timezone-aware last-modified time."""
 
     key: str
     size: int
@@ -118,12 +107,7 @@ SymbolListingResult: TypeAlias = tuple[list[ArchiveFile], str | None]
 
 
 class ArchiveClient:
-    """Client for listing directory contents on the Binance public data archive.
-
-    Communicates with data.binance.vision over its S3-compatible XML listing
-    API.  Set ``trust_env=True`` (the default) to honour ``http_proxy`` /
-    ``https_proxy`` environment variables.
-    """
+    """Set a per-request timeout in seconds. Enable trust_env to honor environment proxies."""
 
     def __init__(
         self,
@@ -131,24 +115,14 @@ class ArchiveClient:
         timeout_seconds: int | float = S3_HTTP_TIMEOUT_SECONDS,
         trust_env: bool = True,
     ) -> None:
-        """Initialize the archive client.
-
-        Args:
-            timeout_seconds: Total timeout in seconds for each HTTP request.
-            trust_env: When ``True``, the underlying ``aiohttp`` session reads
-                proxy configuration from standard environment variables
-                (``http_proxy``, ``https_proxy``, ``no_proxy``).
-        """
         self.timeout_seconds = timeout_seconds
         self.trust_env = trust_env
 
     def _create_session(self) -> aiohttp.ClientSession:
-        """Create an HTTP session for archive requests."""
         timeout = aiohttp.ClientTimeout(total=self.timeout_seconds)
         return aiohttp.ClientSession(timeout=timeout, trust_env=self.trust_env)
 
     async def _fetch_xml(self, session: aiohttp.ClientSession, url: str) -> ElementTree.Element:
-        """Fetch and parse a single S3 XML listing page."""
         async for attempt in AsyncRetrying(
             stop=stop_after_attempt(5),
             wait=wait_exponential(multiplier=1, min=1, max=8),
@@ -175,7 +149,6 @@ class ArchiveClient:
         *,
         file_listing: bool,
     ) -> AsyncIterator[ElementTree.Element]:
-        """Yield pages using the marker fallback appropriate to the requested listing."""
         marker: str | None = None
         while True:
             logger.debug("fetching listing page for prefix={} marker={}", prefix, marker)
@@ -188,19 +161,7 @@ class ArchiveClient:
                 break
 
     async def list_dir(self, session: aiohttp.ClientSession, prefix: str) -> list[str]:
-        """List all child prefixes under an S3 directory prefix.
-
-        Automatically follows S3 pagination when the result set exceeds a
-        single response page.
-
-        Args:
-            session: An active ``aiohttp`` client session.
-            prefix: S3 object key prefix to list
-                (e.g. ``"data/spot/daily/klines/"``).
-
-        Returns:
-            Full S3 prefix strings for each child directory.
-        """
+        """Return child prefixes across all pages. The caller owns the session."""
         prefixes: list[str] = []
         async for root in self._iter_listing_pages(session, prefix, file_listing=False):
             prefixes.extend(_extract_prefixes(root))
@@ -212,20 +173,7 @@ class ArchiveClient:
         session: aiohttp.ClientSession,
         prefix: str,
     ) -> list[ArchiveFile]:
-        """List all files directly under an S3 directory prefix.
-
-        Files are listed without recursion.  Automatically follows S3
-        pagination when the result set exceeds a single response page.
-
-        Args:
-            session: An active ``aiohttp`` client session.
-            prefix: S3 object key prefix to list
-                (e.g. ``"data/futures/um/monthly/fundingRate/BTCUSDT/"``).
-
-        Returns:
-            Archive file metadata entries for each file directly under
-            the prefix.
-        """
+        """Return immediate child objects across all pages. The caller owns the session."""
         files: list[ArchiveFile] = []
         async for root in self._iter_listing_pages(session, prefix, file_listing=True):
             files.extend(_extract_files(root))
@@ -238,19 +186,7 @@ class ArchiveClient:
         data_freq: DataFrequency,
         data_type: DataType,
     ) -> list[str]:
-        """List available symbols from the Binance archive.
-
-        Queries data.binance.vision's S3 XML API and returns a sorted list
-        of symbol directory names under the given path parameters.
-
-        Args:
-            market_type: Market type (spot, um, cm).
-            data_freq: Partition frequency (daily, monthly).
-            data_type: Dataset type (klines, fundingRate, etc.).
-
-        Returns:
-            Sorted list of symbol names (e.g. ``["BTCUSDT", "ETHUSDT"]``).
-        """
+        """Return sorted symbol directory names using a session scoped to this call."""
         prefix = _build_prefix(market_type, data_freq, data_type)
 
         async with self._create_session() as session:
@@ -268,33 +204,10 @@ class ArchiveClient:
         *,
         session: aiohttp.ClientSession | None = None,
     ) -> list[ArchiveFile]:
-        """List files for a single symbol directory on the Binance archive.
+        """List objects directly under the symbol (and interval for kline datasets).
 
-        Builds the S3 prefix from the requested path parameters and
-        delegates to :meth:`list_files_in_dir`.  Callers that run many
-        concurrent symbol listings should pass a shared ``session`` so
-        every request reuses the same connection pool.
-
-        Args:
-            market_type: Market type (spot, um, cm).
-            data_freq: Partition frequency (daily, monthly).
-            data_type: Dataset type (klines, fundingRate, etc.).
-            symbol: Symbol directory to list (e.g. ``"BTCUSDT"``).
-            interval: Kline interval directory such as ``"1m"``.  Required
-                when ``data_type.has_interval_layer`` is ``True`` and must
-                be ``None`` otherwise.
-            session: Optional pre-existing ``aiohttp`` client session to
-                reuse.  When ``None`` a short-lived session is created
-                and closed inside this call.  When provided the caller
-                owns its lifecycle and this method does not close it.
-
-        Returns:
-            Archive file metadata entries for each file under the symbol
-            directory.
-
-        Raises:
-            ValueError: If ``interval`` does not match
-                ``data_type.has_interval_layer``.
+        The caller owns a supplied session. When no session is supplied, the client opens
+        and closes its own. An interval mismatch raises ValueError before the listing.
         """
         validate_interval(data_type, interval)
         prefix = (
@@ -317,23 +230,13 @@ class ArchiveClient:
         *,
         progress_bar: bool = False,
     ) -> dict[str, SymbolListingResult]:
-        """List files for multiple symbols concurrently via a shared session.
+        """Share one session across symbols and return one outcome per distinct input key.
 
-        Args:
-            market_type: Market type (spot, um, cm).
-            data_freq: Partition frequency (daily, monthly).
-            data_type: Dataset type (klines, fundingRate, etc.).
-            symbols: Symbols to list in caller-provided order.
-            interval: Kline interval directory such as ``"1m"``. Required
-                when ``data_type.has_interval_layer`` is ``True`` and must
-                be ``None`` otherwise.
-            progress_bar: Whether to render an interactive tqdm progress bar.
+        Keys preserve the caller's casing and whitespace and appear in first-occurrence order.
 
-        Returns:
-            Ordered mapping from each input symbol to ``(files, error)``.
-            Successful results store ``([], None)`` for empty directories.
-            Failed results store empty files and a non-empty error string,
-            preserving the exception message or using its class name when empty.
+        An empty directory yields ([], None). A failed listing yields ([], error), using the
+        exception class name when its message is empty. Other symbols can still succeed.
+        Cancellation propagates to the caller.
         """
         if not symbols:
             return {}
@@ -374,17 +277,5 @@ async def list_symbols(
     data_freq: DataFrequency,
     data_type: DataType,
 ) -> list[str]:
-    """List available symbols using the default archive client.
-
-    Convenience wrapper that creates a temporary :class:`ArchiveClient` and
-    delegates to :meth:`ArchiveClient.list_symbols`.
-
-    Args:
-        market_type: Market type (spot, um, cm).
-        data_freq: Partition frequency (daily, monthly).
-        data_type: Dataset type (klines, fundingRate, etc.).
-
-    Returns:
-        Sorted list of symbol names.
-    """
+    """Return sorted symbol directory names using the default archive client."""
     return await ArchiveClient().list_symbols(market_type, data_freq, data_type)

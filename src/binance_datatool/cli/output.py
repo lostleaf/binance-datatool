@@ -1,5 +1,3 @@
-"""Shared presentation for structured CLI results."""
-
 from __future__ import annotations
 
 import json
@@ -28,5 +26,5 @@ def emit_json(
     summary: dict[str, int],
     **fields: object,
 ) -> None:
-    """Emit one result document with the common command envelope."""
+    """Emit one JSON result document to stdout."""
     typer.echo(json.dumps({"command": command, "dry_run": dry_run, "summary": summary, **fields}))

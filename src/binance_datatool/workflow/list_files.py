@@ -1,5 +1,3 @@
-"""Workflow for listing archive files."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -18,12 +16,7 @@ if TYPE_CHECKING:
 
 
 class ArchiveListFilesWorkflow:
-    """Workflow for listing archive files under one or more symbol directories.
-
-    Fetches file metadata concurrently via :class:`ArchiveClient` while
-    preserving the caller-provided symbol order and isolating per-symbol
-    failures so that one bad symbol does not abort the entire batch.
-    """
+    """Isolate per-symbol listing failures and preserve the supplied symbol order."""
 
     def __init__(
         self,
@@ -35,17 +28,7 @@ class ArchiveListFilesWorkflow:
         progress_bar: bool = False,
         client: ArchiveClient | None = None,
     ) -> None:
-        """Initialize the workflow.
-
-        Args:
-            market_type: Market type to query.
-            data_freq: Partition frequency.
-            data_type: Dataset type.
-            symbols: Symbols to list, preserving caller order.
-            interval: Interval directory for kline-class data types.
-            progress_bar: Whether to render an interactive tqdm progress bar.
-            client: Optional pre-configured archive client.
-        """
+        """Raise ValueError before I/O if the interval does not match the dataset layout."""
         validate_interval(data_type, interval)
 
         self.market_type = market_type
@@ -57,12 +40,6 @@ class ArchiveListFilesWorkflow:
         self.client = client or ArchiveClient()
 
     async def run(self) -> ListFilesResult:
-        """Execute the workflow and return per-symbol file results.
-
-        Returns:
-            Aggregate result whose ``per_symbol`` list preserves the
-            caller-provided symbol order.
-        """
         logger.info(
             "listing {} symbols for market_type={} data_freq={} data_type={} interval={}",
             len(self.symbols),

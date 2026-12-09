@@ -1,5 +1,3 @@
-"""Tests for the archive listing client."""
-
 from __future__ import annotations
 
 import asyncio
@@ -54,7 +52,6 @@ def xml_responses(monkeypatch: pytest.MonkeyPatch) -> XmlResponses:
 async def test_archive_client_list_symbols_handles_namespaced_pages(
     xml_responses: XmlResponses,
 ) -> None:
-    """Symbol listings accept namespace prefixes and follow the last child prefix."""
     pages, queries = xml_responses
     pages.extend(
         [
@@ -91,7 +88,6 @@ async def test_archive_client_list_symbols_parses_xml(
     xml_responses: XmlResponses,
     count: int,
 ) -> None:
-    """Symbol listings return sorted names for absent, single and many child prefixes."""
     pages, _ = xml_responses
     prefixes = [
         "<CommonPrefixes><Prefix>data/spot/daily/klines/ETHUSDT/</Prefix></CommonPrefixes>",
@@ -113,7 +109,6 @@ async def test_archive_client_list_symbols_uses_explicit_or_file_marker(
     xml_responses: XmlResponses,
     explicit_marker: bool,
 ) -> None:
-    """A directory page with only objects falls back to its last key when needed."""
     pages, queries = xml_responses
     marker_xml = "<NextMarker>resume</NextMarker>" if explicit_marker else ""
     pages.extend(
@@ -137,12 +132,9 @@ async def test_archive_client_list_symbols_uses_explicit_or_file_marker(
 
 @pytest.mark.asyncio
 async def test_archive_client_list_symbols_uses_trust_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Archive client sessions should trust standard proxy environment variables."""
     captured: dict[str, Any] = {}
 
     class FakeSession:
-        """Minimal async context manager used to capture session kwargs."""
-
         def __init__(self, **kwargs: Any) -> None:
             captured.update(kwargs)
 
@@ -175,7 +167,6 @@ async def test_archive_client_list_symbol_files_parses_xml(
     count: int,
     namespace: str,
 ) -> None:
-    """File listings preserve metadata and order for absent, single and many entries."""
     pages, _ = xml_responses
     entries = [
         "<Contents><Key>data/BTCUSDT.zip</Key><Size>1048</Size>"
@@ -239,7 +230,6 @@ async def test_archive_client_symbol_prefix_matches_archive_layout(
     interval: str | None,
     expected: str,
 ) -> None:
-    """Archive requests retain the exact market, symbol and interval directory prefix."""
     pages, queries = xml_responses
     pages.append("<ListBucketResult/>")
 
@@ -259,7 +249,6 @@ async def test_archive_client_symbol_prefix_matches_archive_layout(
 async def test_archive_client_list_symbol_files_normalizes_xml_text(
     xml_responses: XmlResponses,
 ) -> None:
-    """Whitespace around S3 field text retains the previous parser's normalization."""
     pages, _ = xml_responses
     pages.append(
         "<ListBucketResult><Contents><Key> data/file.zip </Key><Size> 1048 </Size>"
@@ -282,7 +271,6 @@ async def test_archive_client_list_symbol_files_follows_markers(
     explicit_marker: bool,
     batch: bool,
 ) -> None:
-    """File pagination honors NextMarker and otherwise uses the final object key."""
     pages, queries = xml_responses
     marker_xml = "<NextMarker>resume+after&amp;key</NextMarker>" if explicit_marker else ""
     pages.extend(
@@ -324,7 +312,6 @@ async def test_archive_client_list_symbols_handles_empty_truncated_pages(
     xml_responses: XmlResponses,
     marker_xml: str,
 ) -> None:
-    """An empty truncated page continues only when S3 supplies a next marker."""
     pages, queries = xml_responses
     pages.append(
         "<ListBucketResult><IsTruncated>true</IsTruncated>" + marker_xml + "</ListBucketResult>"
@@ -348,7 +335,6 @@ async def test_archive_client_list_symbol_files_batch_parses_xml(
     xml_responses: XmlResponses,
     count: int,
 ) -> None:
-    """Batch listings retain ordered empty, single and many-entry XML outcomes."""
     pages, _ = xml_responses
     entry = (
         "<Contents><Key>data/file.zip</Key><Size>1048</Size>"
@@ -379,7 +365,6 @@ async def test_archive_client_list_symbol_files_batch_parses_xml(
 async def test_archive_client_list_symbol_files_rejects_non_listing_xml(
     xml_responses: XmlResponses,
 ) -> None:
-    """A non-listing XML response must fail rather than look like an empty directory."""
     pages, _ = xml_responses
     pages.append("<Error><Code>AccessDenied</Code></Error>")
 
@@ -391,7 +376,6 @@ async def test_archive_client_list_symbol_files_rejects_non_listing_xml(
 
 @pytest.mark.asyncio
 async def test_archive_client_list_symbol_files_validates_interval(monkeypatch) -> None:
-    """High-level symbol file listing should enforce interval compatibility."""
     client = ArchiveClient()
 
     def unexpected_session(*args, **kwargs):
@@ -421,7 +405,6 @@ async def test_archive_client_list_symbol_files_validates_interval(monkeypatch) 
 async def test_archive_client_list_symbol_files_batch_preserves_order_and_shares_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Batch listings should preserve symbol order and reuse one shared session."""
     client = ArchiveClient()
     shared_session = object()
 
@@ -480,7 +463,6 @@ async def test_archive_client_list_symbol_files_batch_preserves_order_and_shares
 async def test_archive_client_batch_retains_timeout_diagnostics(
     listing_timeout_http, sample_archive_files
 ) -> None:
-    """Exhausted bare timeouts differ from empty successes in an ordered mixed batch."""
     result = await ArchiveClient().list_symbol_files_batch(
         MarketType.um,
         DataFrequency.monthly,
@@ -503,7 +485,6 @@ async def test_archive_client_list_symbol_files_batch_isolates_failures(
     monkeypatch: pytest.MonkeyPatch,
     message: str,
 ) -> None:
-    """Batch listings should convert per-symbol exceptions into structured errors."""
     client = ArchiveClient()
 
     class FakeSession:
@@ -547,7 +528,6 @@ async def test_archive_client_list_symbol_files_batch_isolates_failures(
 async def test_archive_client_list_symbol_files_batch_propagates_cancelled_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Cancellation should abort the batch instead of being converted to an error string."""
     client = ArchiveClient()
 
     class FakeSession:
@@ -583,7 +563,6 @@ async def test_archive_client_list_symbol_files_batch_propagates_cancelled_error
 
 @pytest.mark.asyncio
 async def test_archive_client_list_symbol_files_batch_returns_empty_dict_for_no_symbols() -> None:
-    """Empty input should short-circuit without creating a session."""
     client = ArchiveClient()
 
     result = await client.list_symbol_files_batch(
@@ -600,7 +579,6 @@ async def test_archive_client_list_symbol_files_batch_returns_empty_dict_for_no_
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_archive_client_list_symbols_spot_klines_integration() -> None:
-    """Spot klines listing should contain common symbols."""
     client = ArchiveClient()
     symbols = await client.list_symbols(MarketType.spot, DataFrequency.daily, DataType.klines)
     assert symbols == sorted(symbols)
@@ -610,7 +588,6 @@ async def test_archive_client_list_symbols_spot_klines_integration() -> None:
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_archive_client_list_files_in_dir_integration() -> None:
-    """Real S3 file listing should return file metadata for a small directory."""
     client = ArchiveClient()
     async with client._create_session() as session:
         files = await client.list_files_in_dir(

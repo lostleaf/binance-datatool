@@ -1,5 +1,3 @@
-"""Workflow helpers for archive operations."""
-
 from .download import ArchiveDownloadWorkflow
 from .list_files import ArchiveListFilesWorkflow
 from .list_symbols import ArchiveListSymbolsWorkflow

@@ -1,5 +1,3 @@
-"""Result models for archive workflows."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -16,7 +14,7 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True)
 class ListSymbolsResult:
-    """Structured result for archive symbol listing."""
+    """raw_symbols retains archive order across all three classification buckets."""
 
     matched: list[SymbolInfo]
     inference_failures: list[str]
@@ -25,34 +23,25 @@ class ListSymbolsResult:
 
     @property
     def matched_symbols(self) -> int:
-        """Return the number of inferred symbols that passed filtering."""
         return len(self.matched)
 
     @property
     def filtered_out_symbols(self) -> int:
-        """Return the number of inferred symbols excluded by filters."""
         return len(self.filtered_out)
 
     @property
     def inference_failure_count(self) -> int:
-        """Return the number of inference failures."""
         return len(self.inference_failures)
 
     @property
     def total_raw_symbols(self) -> int:
-        """Return the total number of raw symbols returned by the archive."""
+        """Count all three classification buckets, including when raw_symbols was omitted."""
         return self.matched_symbols + self.filtered_out_symbols + self.inference_failure_count
 
 
 @dataclass(slots=True)
 class SymbolListFilesResult:
-    """Result for listing files under one symbol.
-
-    A successful listing of an empty directory is represented by ``files``
-    equal to ``[]`` with ``error`` still ``None``; this is distinct from a
-    failed listing, which also carries an empty ``files`` list but sets
-    ``error`` to a non-empty description of the failure.
-    """
+    """An empty files list with error=None denotes success. Failures carry a nonempty diagnostic."""
 
     symbol: str
     files: list[ArchiveFile]
@@ -61,62 +50,48 @@ class SymbolListFilesResult:
 
 @dataclass(slots=True)
 class ListFilesResult:
-    """Aggregate result for listing files across multiple symbols."""
-
     per_symbol: list[SymbolListFilesResult]
 
     @property
     def requested_symbols(self) -> int:
-        """Return the number of requested symbols."""
         return len(self.per_symbol)
 
     @property
     def has_failures(self) -> bool:
-        """Return whether any requested symbol failed."""
         return any(entry.error is not None for entry in self.per_symbol)
 
     @property
     def failed_symbols(self) -> int:
-        """Return the number of symbols whose listing failed."""
         return sum(entry.error is not None for entry in self.per_symbol)
 
     @property
     def successful_symbols(self) -> int:
-        """Return the number of symbols whose listing succeeded."""
         return self.requested_symbols - self.failed_symbols
 
     @property
     def total_remote_files(self) -> int:
-        """Return the total number of successfully listed remote files."""
         return sum(len(entry.files) for entry in self.per_symbol if entry.error is None)
 
 
 @dataclass(slots=True)
 class SymbolListingError:
-    """Structured per-symbol listing error."""
-
     symbol: str
     error: str
 
 
 @dataclass(slots=True)
 class DiffEntry:
-    """One file selected for download."""
-
     remote: ArchiveFile
     local_path: Path
     reason: Literal["new", "updated"]
 
     @property
     def url(self) -> str:
-        """Return the direct download URL for this remote file."""
         return f"{S3_DOWNLOAD_PREFIX}/{self.remote.key}"
 
 
 @dataclass(slots=True)
 class DiffResult:
-    """Structured diff result for archive downloads."""
-
     to_download: list[DiffEntry]
     skipped: int
     total_remote: int
@@ -124,13 +99,12 @@ class DiffResult:
 
     @property
     def listing_failed_symbols(self) -> int:
-        """Return the number of symbols whose remote listing failed."""
         return len(self.listing_errors)
 
 
 @dataclass(slots=True)
 class DownloadResult:
-    """Structured result for a download run."""
+    """Count ZIP and checksum objects separately. failed_paths contains exhausted retries."""
 
     total_remote: int
     skipped: int
@@ -141,14 +115,11 @@ class DownloadResult:
 
     @property
     def listing_failed_symbols(self) -> int:
-        """Return the number of symbols whose remote listing failed."""
         return len(self.listing_errors)
 
 
 @dataclass(slots=True)
 class VerifyDiffResult:
-    """Scan-phase result for archive verify dry-runs."""
-
     to_verify: list[Path]
     skipped: int
     orphan_zips: list[Path]
@@ -156,13 +127,13 @@ class VerifyDiffResult:
 
     @property
     def total_zips(self) -> int:
-        """Return the number of discovered zip files."""
+        """Include orphan ZIPs in the number of local ZIPs."""
         return len(self.to_verify) + self.skipped + len(self.orphan_zips)
 
 
 @dataclass(slots=True)
 class VerifyResult:
-    """Structured result for a verify run."""
+    """Counts local ZIPs. Failed paths and diagnostics survive deletion of a failed pair."""
 
     skipped: int
     verified: int
@@ -172,10 +143,9 @@ class VerifyResult:
 
     @property
     def failed(self) -> int:
-        """Return the number of failed verifications."""
         return len(self.failed_details)
 
     @property
     def total_zips(self) -> int:
-        """Return the number of discovered zip files."""
+        """Include orphan ZIPs in the number of local ZIPs."""
         return self.skipped + self.verified + self.failed + self.orphan_zips

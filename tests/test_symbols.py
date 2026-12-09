@@ -1,5 +1,3 @@
-"""Tests for symbol inference helpers in ``binance_datatool.common``."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -305,15 +303,11 @@ ARCHIVE_ALLOWLIST: dict[MarketType, set[str]] = {
     ],
 )
 def test_infer_spot_info(symbol: str, expected: SpotSymbolInfo) -> None:
-    """Spot symbol inference should return stable dataclass results."""
-
     assert infer_spot_info(symbol) == expected
 
 
 @pytest.mark.parametrize("symbol", ["XYZABC", "USDT"])
 def test_infer_spot_info_returns_none_for_invalid_symbols(symbol: str) -> None:
-    """Spot inference fails for an unknown quote asset or an empty base asset."""
-
     assert infer_spot_info(symbol) is None
 
 
@@ -403,8 +397,6 @@ def test_infer_spot_info_returns_none_for_invalid_symbols(symbol: str) -> None:
     ],
 )
 def test_infer_um_info(symbol: str, expected: UmSymbolInfo) -> None:
-    """USDⓈ-M symbol inference should parse contract type and assets."""
-
     assert infer_um_info(symbol) == expected
 
 
@@ -450,21 +442,15 @@ def test_infer_um_info(symbol: str, expected: UmSymbolInfo) -> None:
     ],
 )
 def test_infer_cm_info(symbol: str, expected: CmSymbolInfo) -> None:
-    """COIN-M symbol inference should parse perp and delivery contracts."""
-
     assert infer_cm_info(symbol) == expected
 
 
 @pytest.mark.parametrize("symbol", ["BTCUSD", "BTCUSD_FOO", "USD_PERP"])
 def test_infer_cm_info_returns_none_for_invalid_symbols(symbol: str) -> None:
-    """COIN-M inference should reject malformed symbols."""
-
     assert infer_cm_info(symbol) is None
 
 
 def test_quote_assets_are_sorted_and_unique() -> None:
-    """Quote asset suffixes should preserve the matching invariant."""
-
     assert len(QUOTE_ASSETS) == len(set(QUOTE_ASSETS))
     assert tuple(sorted(QUOTE_ASSETS, key=lambda quote: (-len(quote), quote))) == QUOTE_ASSETS
 
@@ -472,8 +458,6 @@ def test_quote_assets_are_sorted_and_unique() -> None:
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_archive_symbols_are_inferable_with_explicit_allowlist() -> None:
-    """Archive symbol inference failures should match the per-market allowlist."""
-
     client = ArchiveClient()
     infer_fns = {
         MarketType.spot: infer_spot_info,
@@ -488,8 +472,6 @@ async def test_archive_symbols_are_inferable_with_explicit_allowlist() -> None:
 
 
 def _expected_contract_type(payload: dict[str, Any]) -> ContractType:
-    """Map exchangeInfo contract payloads to the local contract type enum."""
-
     return (
         ContractType.perpetual
         if "PERPETUAL" in str(payload.get("contractType"))
@@ -499,8 +481,6 @@ def _expected_contract_type(payload: dict[str, Any]) -> ContractType:
 
 @pytest.mark.integration
 def test_exchange_info_matches_symbol_inference() -> None:
-    """exchangeInfo should agree with local symbol parsing for online markets."""
-
     binance = pytest.importorskip("binance")
     client = None
     try:
@@ -540,7 +520,6 @@ def test_exchange_info_matches_symbol_inference() -> None:
 def test_exchange_info_comparison_skips_access_refused_during_construction(
     monkeypatch: pytest.MonkeyPatch, status_code: int
 ) -> None:
-    """An endpoint refusal from the SDK's initial ping should report a skip."""
     binance = pytest.importorskip("binance")
     response = SimpleNamespace(text='{"code": 0, "msg": "Restricted location"}')
     error = binance.BinanceAPIException(response, status_code, response.text)
@@ -563,7 +542,6 @@ def test_exchange_info_comparison_skips_access_refused_during_construction(
 def test_exchange_info_comparison_skips_access_refused_requests_and_closes_client(
     monkeypatch: pytest.MonkeyPatch, status_code: int, endpoint: str
 ) -> None:
-    """Only the comparison should skip when any exchangeInfo endpoint refuses access."""
     binance = pytest.importorskip("binance")
     response = SimpleNamespace(text='{"code": 0, "msg": "Restricted location"}')
     error = binance.BinanceAPIException(response, status_code, response.text)
@@ -593,7 +571,6 @@ def test_exchange_info_comparison_skips_access_refused_requests_and_closes_clien
 def test_exchange_info_comparison_preserves_other_errors(
     monkeypatch: pytest.MonkeyPatch, during_construction: bool, failure: str
 ) -> None:
-    """Server errors and unrelated failures should remain failures at either stage."""
     binance = pytest.importorskip("binance")
     response = SimpleNamespace(text='{"code": -1000, "msg": "Server error"}')
     error = (
@@ -618,7 +595,6 @@ def test_exchange_info_comparison_preserves_other_errors(
 def test_exchange_info_comparison_preserves_inference_mismatches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A valid response disagreeing with inference should still fail the comparison."""
     binance = pytest.importorskip("binance")
     closed = []
     client = SimpleNamespace(

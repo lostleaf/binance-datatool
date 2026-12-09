@@ -1,5 +1,3 @@
-"""CLI smoke tests."""
-
 from __future__ import annotations
 
 import json
@@ -43,7 +41,6 @@ runner = CliRunner(env={"TERM": "dumb"})
 def test_cli_list_files_json_metadata_without_archive_home(
     monkeypatch, sample_archive_files
 ) -> None:
-    """Remote JSON metadata remains usable without local archive configuration."""
     monkeypatch.delenv("BINANCE_DATATOOL_ARCHIVE_HOME", raising=False)
 
     async def fake_run(self) -> ListFilesResult:
@@ -109,7 +106,6 @@ def test_cli_list_files_json_metadata_without_archive_home(
     "command", [[], ["list-symbols"], ["list-files"], ["download"], ["verify"]]
 )
 def test_cli_help_is_available(command: list[str]) -> None:
-    """Root and command help should be available without running workflows."""
     result = runner.invoke(app, [*command, "--help"])
 
     assert result.exit_code == 0
@@ -119,7 +115,6 @@ def test_cli_help_is_available(command: list[str]) -> None:
 
 @pytest.mark.parametrize("command", ["list-symbols", "list-files", "download", "verify"])
 def test_cli_shared_options_keep_availability_and_defaults(command: str) -> None:
-    """Shared options retain their availability and defaults."""
     registered = get_command(app).commands[command]
 
     options = {
@@ -142,7 +137,6 @@ def test_cli_shared_options_keep_availability_and_defaults(command: str) -> None
 
 @pytest.fixture
 def no_workflow_execution(monkeypatch):
-    """Reject workflow execution when testing invalid command inputs."""
     executed = []
 
     def unexpected_run(self):
@@ -171,8 +165,6 @@ def stderr_messages(monkeypatch) -> list[str]:
 
 
 def test_cli_list_symbols_outputs_all_raw_symbols_without_filters(monkeypatch) -> None:
-    """Unfiltered output should retain unknown symbols in archive listing order."""
-
     async def fake_run(self) -> ListSymbolsResult:
         return ListSymbolsResult(
             matched=[
@@ -197,8 +189,6 @@ def test_cli_list_symbols_outputs_all_raw_symbols_without_filters(monkeypatch) -
 
 
 def test_cli_list_symbols_json_preserves_unfiltered_archive_order(monkeypatch) -> None:
-    """JSON retains unknown names and reports inferred spot attributes."""
-
     async def fake_run(self) -> ListSymbolsResult:
         assert self.symbol_filter is None
         return ListSymbolsResult(
@@ -268,8 +258,6 @@ def test_cli_list_symbols_json_preserves_unfiltered_archive_order(monkeypatch) -
 def test_cli_list_symbols_json_classifies_market_records(
     monkeypatch, market, matched, filtered_out, attributes, excluded_attributes
 ) -> None:
-    """Filtered JSON separates filter exclusions from inference failures in every market."""
-
     async def fake_run(self) -> ListSymbolsResult:
         return ListSymbolsResult(
             matched=[matched],
@@ -321,8 +309,6 @@ def test_cli_list_symbols_json_classifies_market_records(
 @pytest.mark.parametrize("verbosity", [[], ["-v"], ["-vv"]])
 @pytest.mark.parametrize("flags", [[], ["--quote", "USDT"]])
 def test_cli_list_symbols_json_empty_and_verbose_results(monkeypatch, verbosity, flags) -> None:
-    """Empty results are explicit and verbosity sends diagnostics only to stderr."""
-
     async def fake_run(self) -> ListSymbolsResult:
         logger.info("listing diagnostic payload")
         return ListSymbolsResult(matched=[], inference_failures=[], filtered_out=[])
@@ -354,8 +340,6 @@ def test_cli_list_symbols_json_empty_and_verbose_results(monkeypatch, verbosity,
 
 
 def test_cli_list_symbols_json_prefix_selectors_do_not_enable_filtering(monkeypatch) -> None:
-    """Frequency and dataset selection retain names with inference failures without warnings."""
-
     async def fake_run(self) -> ListSymbolsResult:
         assert self.data_freq.value == "monthly"
         assert self.data_type.value == "fundingRate"
@@ -376,8 +360,6 @@ def test_cli_list_symbols_json_prefix_selectors_do_not_enable_filtering(monkeypa
 
 @pytest.mark.parametrize("arguments", [["invalid", "--json"], ["spot", "--dry-run", "--json"]])
 def test_cli_list_symbols_json_argument_errors_have_no_result(monkeypatch, arguments) -> None:
-    """Invalid arguments retain their failure without manufacturing a result."""
-
     async def unexpected_run(self):
         pytest.fail("Invalid input must be rejected before workflow execution.")
 
@@ -390,8 +372,6 @@ def test_cli_list_symbols_json_argument_errors_have_no_result(monkeypatch, argum
 
 
 def test_cli_list_symbols_json_unhandled_error_has_no_result(monkeypatch) -> None:
-    """A workflow exception remains an exception and emits no JSON."""
-
     async def fake_run(self):
         raise RuntimeError("symbol listing unavailable")
 
@@ -409,8 +389,6 @@ def test_cli_list_symbols_json_unhandled_error_has_no_result(monkeypatch) -> Non
 def test_cli_list_symbols_does_not_warn_when_all_symbols_are_inferable(
     monkeypatch, flags: list[str], json_output: bool
 ) -> None:
-    """Successful inference should keep stderr empty in both listing modes."""
-
     async def fake_run(self) -> ListSymbolsResult:
         return ListSymbolsResult(
             matched=[
@@ -462,8 +440,6 @@ def test_cli_list_symbols_warns_about_unknown_symbols_with_any_filter_flag(
     known_symbol: str,
     json_output: bool,
 ) -> None:
-    """Filter flags should skip unknown symbols with one visible warning carrying their data."""
-
     async def fake_run(self) -> ListSymbolsResult:
         known_info = {
             "spot": SpotSymbolInfo("BTCUSDT", "BTC", "USDT", False, False),
@@ -503,8 +479,6 @@ def test_cli_list_symbols_warns_about_unknown_symbols_with_any_filter_flag(
 
 
 def test_cli_list_symbols_builds_um_filter_from_flags(monkeypatch) -> None:
-    """The CLI should normalize repeated quote filters for USDⓈ-M."""
-
     async def fake_run(self) -> ListSymbolsResult:
         assert self.data_freq.value == "monthly"
         assert self.data_type.value == "fundingRate"
@@ -556,8 +530,6 @@ def test_cli_list_symbols_builds_um_filter_from_flags(monkeypatch) -> None:
 
 
 def test_cli_list_symbols_ignores_inapplicable_flags(monkeypatch) -> None:
-    """Flags that do not apply to the chosen market should be silently ignored."""
-
     async def fake_run(self) -> ListSymbolsResult:
         assert self.symbol_filter is None
         return ListSymbolsResult(matched=[], inference_failures=["BTCUSDT"], filtered_out=[])
@@ -584,8 +556,6 @@ def test_cli_list_symbols_ignores_inapplicable_flags(monkeypatch) -> None:
 
 
 def test_cli_list_symbols_builds_spot_filter(monkeypatch) -> None:
-    """Spot-specific flags should produce a spot filter."""
-
     async def fake_run(self) -> ListSymbolsResult:
         assert isinstance(self.symbol_filter, SpotSymbolFilter)
         assert self.symbol_filter.quote_assets == frozenset({"USDT"})
@@ -629,8 +599,6 @@ def test_cli_list_symbols_builds_spot_filter(monkeypatch) -> None:
 
 
 def test_cli_list_symbols_builds_cm_filter(monkeypatch) -> None:
-    """COIN-M should only honor the contract-type filter."""
-
     async def fake_run(self) -> ListSymbolsResult:
         assert isinstance(self.symbol_filter, CmSymbolFilter)
         assert self.symbol_filter.contract_type is ContractType.delivery
@@ -651,7 +619,6 @@ def test_cli_list_symbols_builds_cm_filter(monkeypatch) -> None:
 
 
 def test_cli_list_files_rejects_mutually_exclusive_flags(no_workflow_execution) -> None:
-    """The CLI should reject incompatible output filters."""
     result = runner.invoke(
         app,
         [
@@ -671,7 +638,6 @@ def test_cli_list_files_rejects_mutually_exclusive_flags(no_workflow_execution) 
 
 
 def test_cli_list_files_requires_interval_for_kline_types(no_workflow_execution) -> None:
-    """Kline-class data types should require an interval."""
     result = runner.invoke(app, ["list-files", "um", "BTCUSDT"])
 
     assert result.exit_code == 2
@@ -680,7 +646,6 @@ def test_cli_list_files_requires_interval_for_kline_types(no_workflow_execution)
 
 
 def test_cli_list_files_rejects_interval_for_non_kline_types(no_workflow_execution) -> None:
-    """Non-kline data types should reject interval arguments."""
     result = runner.invoke(
         app,
         [
@@ -700,7 +665,6 @@ def test_cli_list_files_rejects_interval_for_non_kline_types(no_workflow_executi
 
 
 def test_cli_list_files_requires_symbols(no_workflow_execution) -> None:
-    """The CLI should reject calls without symbols from args or stdin."""
     result = runner.invoke(app, ["list-files", "um", "--type", "fundingRate"])
 
     assert result.exit_code == 2
@@ -709,8 +673,6 @@ def test_cli_list_files_requires_symbols(no_workflow_execution) -> None:
 
 
 def test_cli_list_files_argument_symbols_override_stdin(monkeypatch) -> None:
-    """Positional symbols should win when stdin is also present."""
-
     async def fake_run(self) -> ListFilesResult:
         assert self.symbols == ["BTCUSDT"]
         return ListFilesResult(per_symbol=[])
@@ -730,8 +692,6 @@ def test_cli_list_files_argument_symbols_override_stdin(monkeypatch) -> None:
 
 
 def test_cli_list_files_reads_symbols_from_stdin(monkeypatch) -> None:
-    """Piped stdin should be used when no positional symbols are provided."""
-
     async def fake_run(self) -> ListFilesResult:
         assert self.symbols == ["BTCUSDT", "ETHUSDT"]
         return ListFilesResult(per_symbol=[])
@@ -751,8 +711,6 @@ def test_cli_list_files_reads_symbols_from_stdin(monkeypatch) -> None:
 
 
 def test_cli_list_files_short_output(monkeypatch) -> None:
-    """Short output should print one relative path per line."""
-
     async def fake_run(self) -> ListFilesResult:
         assert self.symbols == ["BTCUSDT"]
         return ListFilesResult(
@@ -799,8 +757,6 @@ def test_cli_list_files_short_output(monkeypatch) -> None:
 
 
 def test_cli_list_files_long_output_and_only_zip(monkeypatch) -> None:
-    """Long output should emit TSV rows and respect zip-only filtering."""
-
     async def fake_run(self) -> ListFilesResult:
         return ListFilesResult(
             per_symbol=[
@@ -858,7 +814,6 @@ def test_cli_list_files_long_output_and_only_zip(monkeypatch) -> None:
 def test_cli_list_files_retains_timeout_diagnostics(
     monkeypatch, sample_archive_files, stderr_messages, json_output, mixed
 ) -> None:
-    """Timeouts remain Symbol-associated errors in text and JSON CLI output."""
     symbols = ["ETHUSDT", "BNBUSDT", "BTCUSDT"] if mixed else ["ETHUSDT"]
 
     async def fake_run(self) -> ListFilesResult:
@@ -925,8 +880,6 @@ def test_cli_list_files_retains_timeout_diagnostics(
 
 
 def test_cli_list_files_logs_errors_and_exits_2(monkeypatch) -> None:
-    """Per-symbol failures should log to stderr and exit with code 2."""
-
     async def fake_run(self) -> ListFilesResult:
         return ListFilesResult(
             per_symbol=[
@@ -955,8 +908,6 @@ def test_cli_list_files_logs_errors_and_exits_2(monkeypatch) -> None:
 
 
 def test_cli_list_files_kline_relative_path_contains_interval(monkeypatch) -> None:
-    """Kline paths should include the interval directory in short output."""
-
     async def fake_run(self) -> ListFilesResult:
         return ListFilesResult(
             per_symbol=[
@@ -988,8 +939,6 @@ def test_cli_list_files_kline_relative_path_contains_interval(monkeypatch) -> No
 
 
 def test_cli_list_files_only_checksum(monkeypatch) -> None:
-    """Checksum-only mode should print only checksum entries."""
-
     async def fake_run(self) -> ListFilesResult:
         return ListFilesResult(
             per_symbol=[
@@ -1044,8 +993,6 @@ def test_cli_list_files_only_checksum(monkeypatch) -> None:
 def test_cli_list_files_warns_only_on_empty_success(
     monkeypatch, sample_archive_files, stderr_messages, outcome: str
 ) -> None:
-    """An empty successful listing should emit a warning hint."""
-
     async def fake_run(self) -> ListFilesResult:
         return ListFilesResult(
             per_symbol=[
@@ -1081,8 +1028,6 @@ def test_cli_list_files_warns_only_on_empty_success(
 
 
 def test_cli_list_files_passes_progress_bar_flag(monkeypatch) -> None:
-    """The list-files progress-bar flag should reach the workflow."""
-
     async def fake_run(self) -> ListFilesResult:
         assert self.progress_bar is True
         return ListFilesResult(per_symbol=[])
@@ -1112,8 +1057,6 @@ def test_cli_list_files_passes_progress_bar_flag(monkeypatch) -> None:
 def test_cli_list_files_json_filters_keep_remote_counts(
     monkeypatch, sample_archive_files, only_flag, long_format
 ) -> None:
-    """Filtering changes returned counts, while long mode leaves JSON fields intact."""
-
     async def fake_run(self) -> ListFilesResult:
         return ListFilesResult([SymbolListFilesResult("BTCUSDT", sample_archive_files)])
 
@@ -1163,8 +1106,6 @@ def test_cli_list_files_json_filters_keep_remote_counts(
 def test_cli_list_files_json_retains_empty_records_and_warning_conditions(
     monkeypatch, sample_archive_files, stderr_messages, outcome
 ) -> None:
-    """An output filter cannot discard symbol records or create an empty-inventory warning."""
-
     async def fake_run(self) -> ListFilesResult:
         if outcome == "empty-result":
             return ListFilesResult([])
@@ -1208,8 +1149,6 @@ def test_cli_list_files_json_retains_empty_records_and_warning_conditions(
 def test_cli_list_files_json_listing_failures_keep_stdout_clean(
     monkeypatch, sample_archive_files, stderr_messages, all_failed, verbosity, progress_bar
 ) -> None:
-    """Partial and all-symbol failures serialize before exit, with diagnostics on stderr."""
-
     async def fake_run(self) -> ListFilesResult:
         entries = [
             SymbolListFilesResult("ETHUSDT", [], "listing-error-eth-41"),
@@ -1278,8 +1217,6 @@ def test_cli_list_files_json_listing_failures_keep_stdout_clean(
 def test_cli_list_files_json_preserves_normalized_duplicate_and_file_order(
     monkeypatch, sample_archive_files, piped
 ) -> None:
-    """The real listing workflow collapses uppercase duplicate inputs in first-seen order."""
-
     async def fake_list_symbol_files(
         self, market_type, data_freq, data_type, symbol, interval=None, *, session=None
     ):
@@ -1329,7 +1266,6 @@ def test_cli_list_files_json_preserves_normalized_duplicate_and_file_order(
 def test_cli_list_files_json_argument_errors_have_no_document(
     no_workflow_execution, arguments
 ) -> None:
-    """Invalid JSON invocations retain validation exits without a result envelope."""
     result = runner.invoke(app, ["list-files", *arguments, "--json"], input="")
 
     assert result.exit_code == 2
@@ -1338,8 +1274,6 @@ def test_cli_list_files_json_argument_errors_have_no_document(
 
 
 def test_cli_list_files_json_unhandled_error_has_no_result(monkeypatch) -> None:
-    """An exception before a workflow result does not invent a completed listing."""
-
     async def fake_run(self) -> ListFilesResult:
         raise RuntimeError("listing-exception-41")
 
@@ -1353,7 +1287,6 @@ def test_cli_list_files_json_unhandled_error_has_no_result(monkeypatch) -> None:
 
 
 def test_cli_download_requires_symbols(no_workflow_execution) -> None:
-    """Download should reject calls without symbols from args or stdin."""
     result = runner.invoke(
         app, ["--archive-home", "/tmp/archive-home", "download", "um", "--type", "fundingRate"]
     )
@@ -1364,8 +1297,6 @@ def test_cli_download_requires_symbols(no_workflow_execution) -> None:
 
 
 def test_cli_download_dry_run_outputs_tsv(monkeypatch) -> None:
-    """Dry-run output should keep the planned downloads on stdout."""
-
     async def fake_run(self) -> DiffResult:
         assert self.dry_run is True
         return DiffResult(
@@ -1432,8 +1363,6 @@ def test_cli_download_prints_summary(
     skipped: int,
     expected_exit_code: int,
 ) -> None:
-    """Download should print final counts at default verbosity."""
-
     async def fake_run(self) -> DownloadResult:
         assert self.dry_run is False
         return DownloadResult(
@@ -1468,8 +1397,6 @@ def test_cli_download_prints_summary(
 
 
 def test_cli_download_passes_archive_home_and_proxy_flag(monkeypatch) -> None:
-    """Global archive home and aria2 proxy flags should reach the workflow."""
-
     async def fake_run(self) -> DownloadResult:
         assert self.archive_home == Path("/tmp/archive-home")
         assert self.inherit_aria2_proxy is True
@@ -1504,8 +1431,6 @@ def test_cli_download_passes_archive_home_and_proxy_flag(monkeypatch) -> None:
 
 
 def test_cli_download_passes_progress_bar_flag(monkeypatch) -> None:
-    """The download progress-bar flag should reach the workflow."""
-
     async def fake_run(self) -> DownloadResult:
         assert self.progress_bar is True
         return DownloadResult(
@@ -1539,8 +1464,6 @@ def test_cli_download_passes_progress_bar_flag(monkeypatch) -> None:
 
 
 def test_cli_download_logs_listing_errors_and_exits_2(monkeypatch) -> None:
-    """Listing failures should still print results for good symbols and exit 2."""
-
     async def fake_run(self) -> DiffResult:
         return DiffResult(
             to_download=[],
@@ -1577,7 +1500,6 @@ def test_cli_download_logs_listing_errors_and_exits_2(monkeypatch) -> None:
 
 
 def test_cli_verify_requires_symbols(no_workflow_execution) -> None:
-    """Verify should reject calls without symbols from args or stdin."""
     result = runner.invoke(
         app, ["--archive-home", "/tmp/archive-home", "verify", "um", "--type", "fundingRate"]
     )
@@ -1588,7 +1510,6 @@ def test_cli_verify_requires_symbols(no_workflow_execution) -> None:
 
 
 def test_cli_verify_validates_interval(no_workflow_execution) -> None:
-    """Verify should enforce the same interval validation as list-files/download."""
     missing_interval = runner.invoke(
         app, ["--archive-home", "/tmp/archive-home", "verify", "um", "BTCUSDT"]
     )
@@ -1616,8 +1537,6 @@ def test_cli_verify_validates_interval(no_workflow_execution) -> None:
 
 
 def test_cli_verify_passes_archive_home_and_keep_failed(monkeypatch) -> None:
-    """Global archive home and keep-failed should reach the verify workflow."""
-
     def fake_run(self) -> VerifyResult:
         assert isinstance(self, ArchiveVerifyWorkflow)
         assert self.archive_home == Path("/tmp/archive-home")
@@ -1655,8 +1574,6 @@ def test_cli_verify_passes_archive_home_and_keep_failed(monkeypatch) -> None:
 
 
 def test_cli_verify_passes_progress_bar_flag(monkeypatch) -> None:
-    """The verify progress-bar flag should reach the workflow."""
-
     def fake_run(self) -> VerifyResult:
         assert self.progress_bar is True
         return VerifyResult(
@@ -1690,8 +1607,6 @@ def test_cli_verify_passes_progress_bar_flag(monkeypatch) -> None:
 
 
 def test_cli_verify_dry_run_outputs_paths_and_summary(monkeypatch, stderr_messages) -> None:
-    """Dry-run verify should print relative paths and a local scan summary."""
-
     def fake_run(self) -> VerifyDiffResult:
         return VerifyDiffResult(
             to_verify=[
@@ -1738,8 +1653,6 @@ def test_cli_verify_dry_run_outputs_paths_and_summary(monkeypatch, stderr_messag
 
 
 def test_cli_verify_dry_run_preserves_workflow_path_order(monkeypatch, tmp_path: Path) -> None:
-    """Dry-run stdout preserves the workflow plan's order and relative paths."""
-
     def fake_run(self) -> VerifyDiffResult:
         assert self.symbols == ["ETHUSDT", "MISSING", "BTCUSDT"]
         assert self.dry_run is True
@@ -1782,8 +1695,6 @@ def test_cli_verify_dry_run_preserves_workflow_path_order(monkeypatch, tmp_path:
 def test_cli_verify_returns_two_with_failures(
     monkeypatch, stderr_messages, keep_failed: bool
 ) -> None:
-    """Verify failures exit two regardless of failed-file retention."""
-
     def fake_run(self) -> VerifyResult:
         return VerifyResult(
             skipped=50,
@@ -1823,8 +1734,6 @@ def test_cli_verify_returns_two_with_failures(
 @pytest.mark.parametrize("verified", [0, 1])
 @pytest.mark.parametrize("orphans", [0, 1])
 def test_cli_verify_returns_zero_without_failures(monkeypatch, verified: int, orphans: int) -> None:
-    """Passing, empty, and orphan-only results all exit successfully."""
-
     def fake_run(self) -> VerifyResult:
         return VerifyResult(
             skipped=0,
@@ -1848,8 +1757,6 @@ def test_cli_verify_returns_zero_without_failures(monkeypatch, verified: int, or
 
 @pytest.mark.parametrize("skipped", [0, 1])
 def test_cli_verify_warns_only_on_empty_local_scan(monkeypatch, stderr_messages, skipped) -> None:
-    """Empty verify scans should warn instead of pretending everything is current."""
-
     def fake_run(self) -> VerifyDiffResult:
         return VerifyDiffResult(
             to_verify=[],
@@ -1888,8 +1795,6 @@ def test_cli_verify_warns_only_on_empty_local_scan(monkeypatch, stderr_messages,
 def test_cli_download_warns_only_on_empty_success(
     monkeypatch, stderr_messages, dry_run: bool, outcome: str
 ) -> None:
-    """Empty listings warn; nonempty listings and listing failures suppress the warning."""
-
     async def fake_run(self) -> DiffResult | DownloadResult:
         errors = (
             [SymbolListingError(symbol="BTCUSDT", error="download-warning-sentinel-37")]
@@ -1942,7 +1847,6 @@ def test_cli_download_warns_only_on_empty_success(
 def test_cli_rejects_invalid_local_command_input(
     monkeypatch, no_workflow_execution, arguments: list[str]
 ) -> None:
-    """Invalid intervals and missing archive home fail before any workflow work."""
     monkeypatch.delenv("BINANCE_DATATOOL_ARCHIVE_HOME", raising=False)
 
     result = runner.invoke(app, arguments)
@@ -1954,7 +1858,6 @@ def test_cli_rejects_invalid_local_command_input(
 
 @pytest.mark.integration
 def test_cli_list_files_integration() -> None:
-    """The real CLI should list funding-rate archive files for BTCUSDT."""
     result = runner.invoke(
         app,
         [
@@ -1976,7 +1879,6 @@ def test_cli_list_files_integration() -> None:
 
 @pytest.mark.integration
 def test_cli_list_files_long_output_integration() -> None:
-    """The real CLI should support long and filtered archive output."""
     result = runner.invoke(
         app,
         [
@@ -2001,8 +1903,6 @@ def test_cli_list_files_long_output_integration() -> None:
 
 @pytest.mark.parametrize(("options", "expected"), [([], 64), (["--concurrency", "128"], 128)])
 def test_cli_download_passes_concurrency(monkeypatch, options, expected) -> None:
-    """Download concurrency should reach the workflow, including its default."""
-
     async def fake_run(self) -> DownloadResult:
         assert self.concurrency == expected
         return DownloadResult(total_remote=0, skipped=0, downloaded=0, failed=0, listing_errors=[])
@@ -2026,7 +1926,6 @@ def test_cli_download_passes_concurrency(monkeypatch, options, expected) -> None
 
 @pytest.mark.parametrize("concurrency", ["0", "-1"])
 def test_cli_download_rejects_invalid_concurrency(no_workflow_execution, concurrency) -> None:
-    """Nonpositive concurrency should be rejected before workflow execution."""
     result = runner.invoke(
         app,
         [
@@ -2051,8 +1950,6 @@ def test_cli_download_rejects_invalid_concurrency(no_workflow_execution, concurr
 def test_cli_routes_progress_and_filtered_diagnostics_to_stderr(
     monkeypatch, progress_bar: bool, verbosity: int
 ) -> None:
-    """CLI verbosity preserves diagnostic payloads with and without a progress bar."""
-
     async def fake_run(self) -> ListFilesResult:
         with make_reporter(self.progress_bar, total=1, description="listing") as reporter:
             logger.warning("warning-payload-32 BTCUSDT")
@@ -2084,7 +1981,6 @@ def test_cli_routes_progress_and_filtered_diagnostics_to_stderr(
 
 
 def test_cli_download_json_dry_run_plan(monkeypatch, tmp_path, sample_archive_files) -> None:
-    """JSON plans retain reasons and sizes with absolute, possibly absent targets."""
     monkeypatch.chdir(tmp_path)
 
     async def fake_run(self) -> DiffResult:
@@ -2142,7 +2038,6 @@ def test_cli_download_json_dry_run_plan(monkeypatch, tmp_path, sample_archive_fi
     ["success", "empty", "partial", "all-listings-failed", "transfer-failed", "mixed-failures"],
 )
 def test_cli_download_json_results(monkeypatch, tmp_path, dry_run, scenario) -> None:
-    """Returned results always emit one document before result-based exits."""
     errors = (
         [SymbolListingError("ETHUSDT", "listing-payload-39")]
         if scenario in {"partial", "all-listings-failed", "mixed-failures"}
@@ -2238,7 +2133,6 @@ def test_cli_download_json_results(monkeypatch, tmp_path, dry_run, scenario) -> 
 def test_cli_download_child_output_routing(
     monkeypatch, tmp_path, sample_archive_files, capfd, json_output
 ) -> None:
-    """A real controlled child cannot contaminate JSON stdout, even with progress."""
     executable = tmp_path / "aria2c"
     executable.write_text(
         "#!/usr/bin/env python3\n"
@@ -2307,7 +2201,6 @@ def test_cli_download_child_output_routing(
     ],
 )
 def test_cli_download_json_pre_result_errors(monkeypatch, no_workflow_execution, arguments) -> None:
-    """Invalid arguments and missing configuration have no JSON result envelope."""
     monkeypatch.delenv("BINANCE_DATATOOL_ARCHIVE_HOME", raising=False)
     result = runner.invoke(app, arguments)
     assert result.exit_code == 2
@@ -2316,8 +2209,6 @@ def test_cli_download_json_pre_result_errors(monkeypatch, no_workflow_execution,
 
 
 def test_cli_download_json_unhandled_error_has_no_result(monkeypatch) -> None:
-    """Exceptions without a workflow result retain their existing failure boundary."""
-
     async def fake_run(self):
         raise RuntimeError("workflow-exception-payload-39")
 
@@ -2342,7 +2233,6 @@ def test_cli_download_json_unhandled_error_has_no_result(monkeypatch) -> None:
 
 
 def test_cli_verify_json_dry_run_plan(monkeypatch, tmp_path) -> None:
-    """JSON scan plans retain path order and orphan counts with a relative Archive home."""
     monkeypatch.chdir(tmp_path)
 
     def fake_run(self) -> VerifyDiffResult:
@@ -2390,7 +2280,6 @@ def test_cli_verify_json_dry_run_plan(monkeypatch, tmp_path) -> None:
 
 @pytest.mark.parametrize("keep_failed", [False, True])
 def test_cli_verify_json_failed_pair_cleanup(monkeypatch, tmp_path, keep_failed) -> None:
-    """Failed paths survive cleanup in JSON while keep-failed controls actual file retention."""
     monkeypatch.chdir(tmp_path)
     base_dir = tmp_path / "relative-home/data/futures/um/daily/fundingRate/BTCUSDT"
     base_dir.mkdir(parents=True)
@@ -2442,7 +2331,6 @@ def test_cli_verify_json_failed_pair_cleanup(monkeypatch, tmp_path, keep_failed)
     "scenario", ["success", "empty", "orphan-zip", "orphan-checksum", "failed"]
 )
 def test_cli_verify_json_results(monkeypatch, tmp_path, dry_run, scenario) -> None:
-    """Returned verification results always emit their mode's document with clean stdout."""
     skipped = 1 if scenario == "success" else 0
     verified = 2 if scenario == "success" and not dry_run else 0
     pending = [Path("relative-home/pending.zip")] if scenario == "success" and dry_run else []
@@ -2540,7 +2428,6 @@ def test_cli_verify_json_results(monkeypatch, tmp_path, dry_run, scenario) -> No
 
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_cli_verify_json_orphan_cleanup(monkeypatch, tmp_path, dry_run) -> None:
-    """Orphan counts describe artifacts even when an orphan ZIP has no existing marker."""
     base_dir = tmp_path / "data/futures/um/daily/fundingRate/BTCUSDT"
     base_dir.mkdir(parents=True)
     orphan_zip = base_dir / "orphan.zip"
@@ -2591,7 +2478,6 @@ def test_cli_verify_json_orphan_cleanup(monkeypatch, tmp_path, dry_run) -> None:
 
 
 def test_cli_verify_json_dry_run_preserves_pending_pair(monkeypatch, tmp_path) -> None:
-    """Dry-run scans pending ZIPs without hashing, deleting artifacts, or changing markers."""
     base_dir = tmp_path / "data/futures/um/daily/fundingRate/BTCUSDT"
     base_dir.mkdir(parents=True)
     zip_path = base_dir / "pending.zip"
@@ -2651,7 +2537,6 @@ def test_cli_verify_json_dry_run_preserves_pending_pair(monkeypatch, tmp_path) -
 def test_cli_verify_json_pre_result_errors(
     monkeypatch, no_workflow_execution, arguments, dry_run
 ) -> None:
-    """Invalid arguments and missing configuration retain an empty stdout before any result."""
     monkeypatch.delenv("BINANCE_DATATOOL_ARCHIVE_HOME", raising=False)
     result = runner.invoke(app, [*arguments, "--json", *(["--dry-run"] if dry_run else [])])
     assert result.exit_code == 2
@@ -2660,8 +2545,6 @@ def test_cli_verify_json_pre_result_errors(
 
 
 def test_cli_verify_json_unhandled_error_has_no_result(monkeypatch) -> None:
-    """Workflow exceptions retain their existing failure boundary without a JSON result."""
-
     def fake_run(self):
         raise RuntimeError("verify-exception-payload-42")
 
@@ -2687,8 +2570,6 @@ def test_cli_verify_json_unhandled_error_has_no_result(monkeypatch) -> None:
 
 @pytest.mark.parametrize("json_output", [False, True])
 def test_cli_download_missing_aria2_reports_clean_error(monkeypatch, json_output) -> None:
-    """Missing tooling reports cleanly in both output modes."""
-
     async def fake_run(self):
         raise Aria2NotFoundError("aria2c executable not found in PATH.")
 

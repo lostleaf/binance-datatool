@@ -1,12 +1,9 @@
-"""Tests for shared enum helpers."""
-
 import pytest
 
 from binance_datatool.common import DataType, MarketType
 
 
 def test_market_type_names_values_and_archive_paths() -> None:
-    """The common export preserves the supported market values and archive paths."""
     assert [(member.name, member.value, member.s3_path) for member in MarketType] == [
         ("spot", "spot", "spot"),
         ("um", "um", "futures/um"),
@@ -24,14 +21,12 @@ def test_market_type_names_values_and_archive_paths() -> None:
     ],
 )
 def test_trade_type_is_no_longer_importable(module_name: str) -> None:
-    """Each former public import path rejects the removed enum name."""
     with pytest.raises(ImportError) as error:
         exec(f"from {module_name} import TradeType", {})
     assert error.value.name == module_name
 
 
 def test_data_type_has_interval_layer() -> None:
-    """Only kline-class data types should require an interval layer."""
     true_members = {
         DataType.klines,
         DataType.index_price_klines,

@@ -1,35 +1,52 @@
 # Architecture
 
-`binance-datatool` discovers historical archives on `data.binance.vision`, downloads archive
-objects into local storage, and verifies ZIP files against SHA256 checksums.
+## Python interfaces
+
+| Import from | Use for |
+|-------------|---------|
+| [`binance_datatool.common`](../src/binance_datatool/common/__init__.py) | Market and dataset types, symbol inference, filters and Archive home resolution. Call a filter with a sequence to get matching records in input order. |
+| [`binance_datatool.archive`](../src/binance_datatool/archive/__init__.py) | Async S3 listings, aria2 downloads, local symbol directories and SHA256 comparison. The module-level `list_symbols()` uses the default client. |
+| [`binance_datatool.workflow`](../src/binance_datatool/workflow/__init__.py) | List symbols or files, plan and execute downloads, or verify local ZIPs. Await the listing and download workflows. Verification is synchronous. |
+
+For session ownership and empty or failed batch listings, consult the methods on
+[ArchiveClient](../src/binance_datatool/archive/client.py).
+
+The root package exports version metadata. For helpers outside the package re-exports,
+use their defining modules under `binance_datatool`.
+
+- `common.path` provides `archive_path_parts`, `validate_interval` and `ARCHIVE_HOME_ENV_VAR`.
+- `common.progress` provides `ProgressEvent` and `make_reporter`.
+- `common.constants` provides `QUOTE_BASE_EXCLUDES`.
+- `archive.symbol_dir` provides `collect_markers_by_zip`.
 
 ## Package boundaries
 
-Dependencies point inward: CLI → Workflow → Archive → Common. A layer can also use shared
-facilities from lower layers directly; lower layers do not import higher ones.
+The CLI owns Typer registration, input normalization, stream routing and exit status. It
+delegates to workflows that coordinate archive operations and return typed results. Archive
+code owns remote listing, transfer and local filesystem operations. Between layers, imports
+point only inward along CLI → Workflow → Archive → Common. A layer may use any lower layer
+directly.
 
-| Layer | Package | Responsibility |
-|-------|---------|----------------|
-| Common | `binance_datatool.common` | Shared enums, symbol inference and filters, archive layout and interval validation, archive-home resolution, logging, and progress reporting. |
-| Archive | `binance_datatool.archive` | S3 listings, archive-object metadata, aria2 transfers, SHA256 helpers, local symbol directories, and verification markers. |
-| Workflow | `binance_datatool.workflow` | Symbol classification, file listing and failure isolation, remote/local download comparison, local scanning, verification, and cleanup. |
-| CLI | `binance_datatool.cli` | Argument validation, workflow construction, output formatting, and exit status. |
+For changes to historical symbol classification, read the
+[offline inference decision](adr/0001-infer-historical-symbols.md).
+For scripts consuming command results, use the
+[text formats](../skills/binance-datatool/SKILL.md#text-output) and
+[JSON fields and exit codes](../skills/binance-datatool/references/json-results.md).
 
-The root package exports only version metadata. Workflows are importable independently of
-Typer. The [module reference](reference/README.md) documents public interfaces and re-exports.
+## Download and verification outcomes
 
-## Operations and data flow
+| Outcome | Unit | Evidence |
+|---------|------|----------|
+| **Up to date** | One remote object, either ZIP or checksum | The local size matches the listing, its mtime is at least the remote last-modified time, and there is no accompanying `.aria2` control file. Download skips the transfer. |
+| **Downloaded** | One remote object | The transfer succeeded in this run, including per-file retries. After a failed aria2 batch, only absent objects and those with a control file are retried. |
+| **Verified** | One local ZIP | The SHA256 digest matched the sibling checksum in this run. A later run can count that ZIP as skipped using a [verification marker](archive-protocol.md#verification-markers). |
 
-| Commands | Workflow operations | External boundary |
-|----------|---------------------|-------------------|
-| `list-symbols`, `list-files` | Discover symbols or objects, classify/filter results, isolate listing failures. | Remote S3 XML listings through `ArchiveClient`. |
-| `download` | List remote objects, compare local files, transfer selected objects, invalidate affected verification markers. | Remote listings, aria2 subprocess, local filesystem. |
-| `verify` | Scan local symbol directories, reuse fresh verification markers, compare SHA256, clean orphan or failed artifacts. | Local filesystem and verification worker processes; no remote listing or download. |
+Download dry-runs list remote objects and return a read-only plan. A real, nonempty built-in
+plan resolves aria2 before changing the Archive home. It clears markers for updated ZIPs
+and checksums and removes the outdated objects before transfer. Otherwise an old file could
+look complete after a failed batch. Missing aria2 raises `Aria2NotFoundError` with the local
+archive intact. An empty plan or injected downloader needs no aria2.
 
-Download dry-runs still list remote objects but do not write local files. Verification dry-runs
-scan local files without hashing or cleanup. Download completion and eligibility to skip a
-transfer do not establish checksum verification.
-
-The [workflow reference](reference/workflow/README.md) owns download comparison and verification
-cache rules. The [CLI reference](reference/cli/archive.md) describes output units and outcomes.
-Stdout carries machine-consumable results; summaries, diagnostics, and progress go to stderr.
+Verification scans only local symbol directories. A dry-run lists pending ZIPs without
+hashing or cleanup. For the on-disk effects of a real run and recovery after Ctrl-C, see
+[verification markers](archive-protocol.md#verification-markers).

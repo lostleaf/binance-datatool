@@ -1,5 +1,3 @@
-"""Shared public types and constants for binance_datatool."""
-
 from binance_datatool.common.constants import (
     LEVERAGE_EXCLUDES,
     LEVERAGE_SUFFIXES,

@@ -1,5 +1,3 @@
-"""Tests for archive workflows."""
-
 from __future__ import annotations
 
 import errno
@@ -50,7 +48,6 @@ def _write_verify_pair(
     *,
     content: bytes = b"zip-bytes",
 ) -> Path:
-    """Create a zip/checksum pair for verify workflow tests."""
     zip_path = base_dir / name
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     zip_path.write_bytes(content)
@@ -60,12 +57,10 @@ def _write_verify_pair(
 
 
 def _symbol_verify_dir(tmp_path: Path, *, symbol: str = "BTCUSDT", interval: str = "1m") -> Path:
-    """Return the default kline verify directory for a symbol."""
     return tmp_path / "data" / "spot" / "daily" / "klines" / symbol / interval
 
 
 async def test_archive_list_symbols_requires_market_type_keyword() -> None:
-    """Callers can select a market with the new keyword and the old one is rejected."""
     client = FakeArchiveClient(symbols=["BTCUSDT"])
     workflow = ArchiveListSymbolsWorkflow(
         market_type=MarketType.spot,
@@ -87,7 +82,6 @@ async def test_archive_list_symbols_requires_market_type_keyword() -> None:
 
 @pytest.mark.asyncio
 async def test_archive_list_symbols_workflow_reports_spot_inference_failures() -> None:
-    """Spot workflows should infer known symbols and preserve inference failures."""
     workflow = ArchiveListSymbolsWorkflow(
         market_type=MarketType.spot,
         data_freq=DataFrequency.daily,
@@ -107,7 +101,6 @@ async def test_archive_list_symbols_workflow_reports_spot_inference_failures() -
 
 @pytest.mark.asyncio
 async def test_archive_list_symbols_workflow_applies_spot_filter_and_preserves_order() -> None:
-    """Spot filtering reports inference failures separately from filter exclusions."""
     workflow = ArchiveListSymbolsWorkflow(
         market_type=MarketType.spot,
         data_freq=DataFrequency.daily,
@@ -141,7 +134,6 @@ async def test_archive_list_symbols_workflow_applies_spot_filter_and_preserves_o
 
 @pytest.mark.asyncio
 async def test_archive_list_symbols_workflow_applies_um_filter() -> None:
-    """USDⓈ-M workflows should filter by quote, contract type, and stable-pair status."""
     workflow = ArchiveListSymbolsWorkflow(
         market_type=MarketType.um,
         data_freq=DataFrequency.daily,
@@ -163,7 +155,6 @@ async def test_archive_list_symbols_workflow_applies_um_filter() -> None:
 
 @pytest.mark.asyncio
 async def test_archive_list_symbols_workflow_applies_cm_filter() -> None:
-    """COIN-M workflows should filter inferred symbols and keep inference failures."""
     workflow = ArchiveListSymbolsWorkflow(
         market_type=MarketType.cm,
         data_freq=DataFrequency.daily,
@@ -182,7 +173,6 @@ async def test_archive_list_symbols_workflow_applies_cm_filter() -> None:
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_archive_list_symbols_workflow_integration_applies_spot_filter() -> None:
-    """Real archive listings should flow through infer and spot filtering correctly."""
     workflow = ArchiveListSymbolsWorkflow(
         market_type=MarketType.spot,
         data_freq=DataFrequency.daily,
@@ -206,7 +196,6 @@ async def test_archive_list_symbols_workflow_integration_applies_spot_filter() -
 
 @pytest.mark.asyncio
 async def test_archive_list_files_workflow_preserves_input_order(sample_archive_files) -> None:
-    """File-list workflow results should preserve the caller's symbol order."""
     workflow = ArchiveListFilesWorkflow(
         market_type=MarketType.um,
         data_freq=DataFrequency.monthly,
@@ -233,7 +222,6 @@ async def test_archive_list_files_workflow_preserves_input_order(sample_archive_
 async def test_archive_list_files_workflow_retains_timeout_and_counts(
     listing_timeout_http, sample_archive_files
 ) -> None:
-    """A real client preserves timeout diagnostics and successful empty listings."""
     result = await ArchiveListFilesWorkflow(
         MarketType.um,
         DataFrequency.monthly,
@@ -255,7 +243,6 @@ async def test_archive_list_files_workflow_retains_timeout_and_counts(
 
 @pytest.mark.asyncio
 async def test_archive_list_files_workflow_captures_per_symbol_errors(sample_archive_files) -> None:
-    """Workflow failures should be isolated to the failing symbol."""
     workflow = ArchiveListFilesWorkflow(
         market_type=MarketType.um,
         data_freq=DataFrequency.monthly,
@@ -278,7 +265,6 @@ async def test_archive_list_files_workflow_captures_per_symbol_errors(sample_arc
 
 
 def test_archive_list_files_workflow_requires_interval_for_kline_types() -> None:
-    """Kline-class data types should require an interval."""
     with pytest.raises(ValueError):
         ArchiveListFilesWorkflow(
             market_type=MarketType.um,
@@ -289,7 +275,6 @@ def test_archive_list_files_workflow_requires_interval_for_kline_types() -> None
 
 
 def test_archive_list_files_workflow_rejects_interval_for_non_kline_types() -> None:
-    """Non-kline data types should reject interval arguments."""
     with pytest.raises(ValueError):
         ArchiveListFilesWorkflow(
             market_type=MarketType.um,
@@ -302,7 +287,6 @@ def test_archive_list_files_workflow_rejects_interval_for_non_kline_types() -> N
 
 @pytest.mark.asyncio
 async def test_archive_download_workflow_builds_new_updated_and_skipped_diff(tmp_path) -> None:
-    """Download diffing should classify new, stale, and complete local files."""
     remote_new = ArchiveFile(
         key="data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-01.zip",
         size=100,
@@ -362,7 +346,6 @@ async def test_archive_download_workflow_builds_new_updated_and_skipped_diff(tmp
 async def test_download_comparison_preserves_order_and_filesystem(
     tmp_path: Path, extra_objects: int
 ) -> None:
-    """Mixed objects retain remote order, reasons, failures, and read-only effects."""
     stamp = datetime(2026, 4, 1, tzinfo=UTC)
     cases = [
         ("absent.zip", None, 0),
@@ -430,7 +413,6 @@ async def test_download_comparison_preserves_order_and_filesystem(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("extra_objects", [0, 20])
 async def test_download_comparison_follows_symlinks(tmp_path: Path, extra_objects: int) -> None:
-    """Dangling objects are new; dangling controls do not force an update."""
     target = tmp_path / "target"
     target.write_bytes(b"data")
     names = ["valid.zip", "dangling.zip", "control.zip.CHECKSUM", "loop.zip"]
@@ -476,7 +458,6 @@ async def test_download_comparison_follows_symlinks(tmp_path: Path, extra_object
 async def test_download_comparison_directory_permissions(
     tmp_path: Path, mode: int, extra_objects: int
 ) -> None:
-    """Use Path.exists runtime semantics when enumeration is not permitted."""
     directory = tmp_path / "restricted"
     directory.mkdir()
     local = directory / "file.zip"
@@ -531,7 +512,6 @@ async def test_download_comparison_stat_errors_follow_runtime(
     error_number: int,
     extra_objects: int,
 ) -> None:
-    """Metadata faults retain the supported runtime's Path.exists policy."""
     path = tmp_path / "fault.zip"
     path.write_bytes(b"data")
     real_stat = os.stat
@@ -546,7 +526,6 @@ async def test_download_comparison_stat_errors_follow_runtime(
         ArchiveFile(key=f"missing{index}.zip", size=4, last_modified=files[0].last_modified)
         for index in range(extra_objects)
     )
-    # Inject errors through OS interfaces; assertions remain at the dry-run seam.
     monkeypatch.setattr(os, "stat", failing_stat)
     workflow = ArchiveDownloadWorkflow(
         MarketType.um,
@@ -558,7 +537,6 @@ async def test_download_comparison_stat_errors_follow_runtime(
         client=FakeArchiveClient(files_by_symbol={"A": files}),
     )
     if extra_objects:
-        # Inject the same metadata fault at the OS directory-entry interface.
         real_scandir = os.scandir
 
         class Entries:
@@ -600,7 +578,6 @@ async def test_download_comparison_falls_back_when_directory_scan_fails(
     phase: str,
     error_number: int | None,
 ) -> None:
-    """Scan faults retain direct path success and runtime-specific error policy."""
     files = [
         ArchiveFile(key=f"file{index}.zip", size=4, last_modified=datetime(2000, 1, 1, tzinfo=UTC))
         for index in range(20)
@@ -661,7 +638,6 @@ async def test_download_comparison_falls_back_when_directory_scan_fails(
 
 @pytest.mark.asyncio
 async def test_archive_download_workflow_redownloads_size_mismatch(tmp_path: Path) -> None:
-    """A fresh local file with a different size should be downloaded again."""
     remote = ArchiveFile(
         key="data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-01.zip",
         size=12,
@@ -676,7 +652,7 @@ async def test_archive_download_workflow_redownloads_size_mismatch(tmp_path: Pat
 
     captured_requests: list = []
 
-    def fake_download(requests, **kwargs):  # noqa: ANN001
+    def fake_download(requests, **kwargs):
         del kwargs
         captured_requests.extend(requests)
         for request in requests:
@@ -706,7 +682,6 @@ async def test_archive_download_workflow_redownloads_size_mismatch(tmp_path: Pat
 async def test_archive_download_workflow_redownloads_file_with_aria2_control(
     tmp_path: Path,
 ) -> None:
-    """A complete-sized local file with an aria2 control file should be downloaded again."""
     remote = ArchiveFile(
         key="data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-01.zip",
         size=12,
@@ -723,7 +698,7 @@ async def test_archive_download_workflow_redownloads_file_with_aria2_control(
 
     captured_requests: list = []
 
-    def fake_download(requests, **kwargs):  # noqa: ANN001
+    def fake_download(requests, **kwargs):
         del kwargs
         captured_requests.extend(requests)
         for request in requests:
@@ -754,7 +729,6 @@ async def test_archive_download_workflow_redownloads_file_with_aria2_control(
 async def test_archive_download_workflow_invalidates_new_and_legacy_verified_markers(
     tmp_path,
 ) -> None:
-    """Updated zip or checksum files should clear all stale verification markers."""
     checksum_remote = ArchiveFile(
         key=(
             "data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-03.zip.CHECKSUM"
@@ -776,7 +750,7 @@ async def test_archive_download_workflow_invalidates_new_and_legacy_verified_mar
 
     captured_requests: list = []
 
-    def fake_download(requests, **kwargs):  # noqa: ANN001
+    def fake_download(requests, **kwargs):
         del kwargs
         captured_requests.extend(requests)
         return Aria2DownloadResult(requested=len(requests), failed_requests=[])
@@ -804,7 +778,6 @@ async def test_archive_download_workflow_invalidates_new_and_legacy_verified_mar
 async def test_archive_download_workflow_deletes_updated_files_before_download(
     tmp_path,
 ) -> None:
-    """Updated files should be removed before the download so the downloader sees them as new."""
     remote_updated = ArchiveFile(
         key="data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-02.zip",
         size=100,
@@ -816,7 +789,6 @@ async def test_archive_download_workflow_deletes_updated_files_before_download(
         last_modified=datetime(2026, 4, 3, 8, 6, 34, tzinfo=UTC),
     )
 
-    # Create the stale local file for the "updated" entry.
     local_updated = tmp_path / Path(remote_updated.key)
     local_updated.parent.mkdir(parents=True, exist_ok=True)
     local_updated.write_text("stale content", encoding="utf-8")
@@ -824,7 +796,7 @@ async def test_archive_download_workflow_deletes_updated_files_before_download(
 
     files_existed_at_download: dict[str, bool] = {}
 
-    def fake_download(requests, **kwargs):  # noqa: ANN001
+    def fake_download(requests, **kwargs):
         del kwargs
         for req in requests:
             files_existed_at_download[req.local_path.name] = req.local_path.exists()
@@ -844,14 +816,11 @@ async def test_archive_download_workflow_deletes_updated_files_before_download(
     result = await workflow.run()
 
     assert result.failed == 0
-    # The updated file should have been deleted before download was called.
     assert files_existed_at_download[local_updated.name] is False
-    # The new file never existed.
     assert files_existed_at_download["BTCUSDT-fundingRate-2026-03.zip"] is False
 
 
 async def test_archive_download_workflow_dry_run_keeps_verified_markers(tmp_path) -> None:
-    """Dry-run mode should not mutate verification markers."""
     checksum_remote = ArchiveFile(
         key=(
             "data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-03.zip.CHECKSUM"
@@ -892,7 +861,6 @@ def test_archive_download_workflow_groups_marker_invalidation_by_directory(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Updated files in one directory should clear markers through one grouped call."""
     base_dir = tmp_path / "data" / "futures" / "um" / "monthly" / "fundingRate" / "BTCUSDT"
     _write_verify_pair(base_dir, "first.zip")
     _write_verify_pair(base_dir, "second.zip")
@@ -906,7 +874,7 @@ def test_archive_download_workflow_groups_marker_invalidation_by_directory(
     calls: list[tuple[Path, set[str]]] = []
     original_clear = SymbolArchiveDir.clear_markers_many
 
-    def record_clear(self: SymbolArchiveDir, zip_names) -> None:  # noqa: ANN001
+    def record_clear(self: SymbolArchiveDir, zip_names) -> None:
         calls.append((self.path, set(zip_names)))
         original_clear(self, zip_names)
 
@@ -962,14 +930,13 @@ def test_archive_download_workflow_groups_marker_invalidation_by_directory(
 async def test_archive_download_workflow_returns_listing_failures_and_download_counts(
     tmp_path,
 ) -> None:
-    """Download results should preserve per-symbol listing failures."""
     remote_file = ArchiveFile(
         key="data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-03.zip",
         size=100,
         last_modified=datetime(2026, 4, 3, 8, 6, 34, tzinfo=UTC),
     )
 
-    def fake_download(requests, **kwargs):  # noqa: ANN001
+    def fake_download(requests, **kwargs):
         del kwargs
         return Aria2DownloadResult(requested=len(requests), failed_requests=requests[:1])
 
@@ -998,7 +965,6 @@ async def test_archive_download_workflow_returns_listing_failures_and_download_c
 
 
 def test_verify_workflow_diff_classifies_files(tmp_path) -> None:
-    """Verify diffing should split fresh, stale, and legacy-marker files."""
     base_dir = _symbol_verify_dir(tmp_path)
     fresh = _write_verify_pair(base_dir, "fresh.zip", content=b"fresh")
     stale = _write_verify_pair(base_dir, "stale.zip", content=b"stale")
@@ -1034,7 +1000,6 @@ def test_verify_workflow_diff_classifies_files(tmp_path) -> None:
 
 
 def test_verify_workflow_diff_detects_orphans(tmp_path) -> None:
-    """Verify diffing should classify orphan zip and checksum files."""
     base_dir = _symbol_verify_dir(tmp_path)
     orphan_zip = base_dir / "orphan.zip"
     orphan_zip.parent.mkdir(parents=True, exist_ok=True)
@@ -1064,7 +1029,6 @@ def test_verify_workflow_diff_detects_orphans(tmp_path) -> None:
 def test_verify_workflow_preserves_symbol_order_when_first_directory_is_slower(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Scan results retain caller order and sort paths within each symbol."""
     first_dir = _symbol_verify_dir(tmp_path, symbol="ETHUSDT")
     second_dir = _symbol_verify_dir(tmp_path, symbol="BTCUSDT")
     first_z = _write_verify_pair(first_dir, "z.zip")
@@ -1121,7 +1085,6 @@ def test_verify_workflow_preserves_symbol_order_when_first_directory_is_slower(
 
 
 def test_verify_workflow_dry_run_preserves_files(tmp_path) -> None:
-    """Dry-run verify should not mutate files or markers."""
     base_dir = _symbol_verify_dir(tmp_path)
     zip_path = _write_verify_pair(base_dir, "keep.zip", content=b"keep")
     checksum_path = base_dir / "keep.zip.CHECKSUM"
@@ -1150,7 +1113,6 @@ def test_verify_workflow_dry_run_preserves_files(tmp_path) -> None:
 
 
 def test_verify_workflow_processes_results_default(tmp_path) -> None:
-    """Verify should write markers, delete failed pairs, and clean orphans by default."""
     base_dir = _symbol_verify_dir(tmp_path)
     _write_verify_pair(base_dir, "passed.zip", content=b"passed")
     failed = _write_verify_pair(base_dir, "failed.zip", content=b"failed")
@@ -1207,7 +1169,6 @@ def test_verify_workflow_processes_results_default(tmp_path) -> None:
 
 
 def test_verify_workflow_keep_failed_preserves_files(tmp_path) -> None:
-    """The keep-failed mode should retain bad zip/checksum files but clear markers."""
     base_dir = _symbol_verify_dir(tmp_path)
     failed = _write_verify_pair(base_dir, "failed.zip", content=b"failed")
     checksum_path = base_dir / "failed.zip.CHECKSUM"
@@ -1243,7 +1204,6 @@ def test_verify_workflow_keep_failed_preserves_files(tmp_path) -> None:
 def test_verify_workflow_cleans_all_orphan_markers(
     tmp_path: Path,
 ) -> None:
-    """Orphan cleanup removes matching markers and preserves unrelated markers."""
     base_dir = _symbol_verify_dir(tmp_path)
     orphan_zip_a = base_dir / "orphan-a.zip"
     orphan_zip_b = base_dir / "orphan-b.zip"
@@ -1284,7 +1244,6 @@ def test_verify_workflow_cleans_all_orphan_markers(
 
 
 def test_verify_workflow_marker_timestamp_rounding(tmp_path) -> None:
-    """Marker timestamps should use ceil-rounded source mtimes."""
     base_dir = _symbol_verify_dir(tmp_path)
     zip_path = _write_verify_pair(base_dir, "rounded.zip", content=b"rounded")
     checksum_path = base_dir / "rounded.zip.CHECKSUM"
@@ -1314,7 +1273,6 @@ def test_verify_workflow_marker_timestamp_rounding(tmp_path) -> None:
 async def test_archive_download_workflow_sets_aria2_concurrency(
     monkeypatch, tmp_path, sample_archive_files, concurrency
 ) -> None:
-    """Workflow concurrency should control the external aria2 invocation."""
     commands = []
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/aria2c")
 
@@ -1340,7 +1298,6 @@ async def test_archive_download_workflow_sets_aria2_concurrency(
 
 @pytest.mark.asyncio
 async def test_archive_download_no_work_retains_empty_failures(tmp_path) -> None:
-    """An empty returned download has no final failed paths or local writes."""
     home = tmp_path / "missing-home"
     workflow = ArchiveDownloadWorkflow(
         market_type=MarketType.um,
@@ -1361,7 +1318,6 @@ async def test_archive_download_no_work_retains_empty_failures(tmp_path) -> None
 async def test_archive_download_retains_only_final_retry_failures(
     monkeypatch, tmp_path, sample_archive_files, retry_succeeds
 ) -> None:
-    """ZIP/checksum transfers preserve only exhausted failures through aggregation."""
     attempts = []
     monkeypatch.setattr("shutil.which", lambda name: "/controlled/aria2c")
 
@@ -1405,7 +1361,6 @@ async def test_archive_download_retains_only_final_retry_failures(
 async def test_archive_download_missing_aria2_preserves_replacement_archive(
     monkeypatch, tmp_path, sample_archive_files, replacement
 ) -> None:
-    """Unavailable tooling preserves both replacement objects and verification state."""
     monkeypatch.setattr("shutil.which", lambda name: None)
     paths = [tmp_path / file.key for file in sample_archive_files]
     paths[0].parent.mkdir(parents=True)
@@ -1441,7 +1396,6 @@ async def test_archive_download_missing_aria2_preserves_replacement_archive(
 async def test_archive_download_missing_aria2_creates_no_archive(
     monkeypatch, tmp_path, sample_archive_files
 ) -> None:
-    """A new-object plan fails before creating the Archive home or nested directories."""
     monkeypatch.setattr("shutil.which", lambda name: None)
     home = tmp_path / "missing-home"
     workflow = ArchiveDownloadWorkflow(
@@ -1463,7 +1417,6 @@ async def test_archive_download_missing_aria2_creates_no_archive(
 async def test_archive_download_does_not_require_unused_backend(
     monkeypatch, tmp_path, sample_archive_files, scenario
 ) -> None:
-    """Inspection, no transfers, and alternate downloaders have no aria2 dependency."""
     monkeypatch.setattr("shutil.which", lambda name: None)
     home = tmp_path / "home"
     files = [] if scenario in {"empty", "listing-error"} else sample_archive_files
@@ -1514,7 +1467,6 @@ async def test_archive_download_does_not_require_unused_backend(
 async def test_archive_download_reuses_prepared_executable_after_replacement(
     monkeypatch, tmp_path, sample_archive_files
 ) -> None:
-    """Execution retains the resolved tool after replacing an outdated local object."""
     local = tmp_path / sample_archive_files[0].key
     local.parent.mkdir(parents=True)
     local.write_bytes(b"outdated")
@@ -1546,7 +1498,6 @@ async def test_archive_download_reuses_prepared_executable_after_replacement(
 def test_verify_orphan_markers_preserve_single_target_matching(
     tmp_path, monkeypatch, orphan_suffix, other_orphan
 ):
-    """One orphan retains broad cleanup; multiple orphans retain grouped matching."""
     directory = _symbol_verify_dir(tmp_path)
     directory.mkdir(parents=True)
     orphan = directory / f"orphan{orphan_suffix}"

@@ -1,5 +1,3 @@
-"""Tests for symbol archive directory helpers."""
-
 from __future__ import annotations
 
 import os
@@ -13,7 +11,6 @@ from binance_datatool.common import DataFrequency, DataType, MarketType
 
 
 def _write_verify_pair(base_dir: Path, name: str) -> Path:
-    """Create a zip/checksum pair used by symbol-dir tests."""
     zip_path = base_dir / name
     zip_path.parent.mkdir(parents=True, exist_ok=True)
     zip_path.write_bytes(b"zip-bytes")
@@ -59,7 +56,6 @@ def test_create_symbol_archive_dir_builds_expected_path(
     interval: str | None,
     expected: Path,
 ) -> None:
-    """The symbol directory helper should match the archive local storage layout."""
     dir_obj = create_symbol_archive_dir(
         tmp_path,
         market_type,
@@ -73,7 +69,6 @@ def test_create_symbol_archive_dir_builds_expected_path(
 
 
 def test_clear_markers_removes_legacy_and_timestamped_markers(tmp_path: Path) -> None:
-    """Single-zip cleanup should delete both legacy and timestamped marker formats."""
     dir_obj = SymbolArchiveDir(tmp_path)
     _write_verify_pair(tmp_path, "sample.zip")
     legacy_marker = tmp_path / "sample.zip.verified"
@@ -91,7 +86,6 @@ def test_clear_markers_removes_legacy_and_timestamped_markers(tmp_path: Path) ->
 
 
 def test_clear_markers_many_single_zip_cleans_malformed_marker(tmp_path: Path) -> None:
-    """Single-target cleanup should still remove malformed markers for that zip."""
     dir_obj = SymbolArchiveDir(tmp_path)
     _write_verify_pair(tmp_path, "sample.zip")
     _write_verify_pair(tmp_path, "other.zip")
@@ -107,7 +101,6 @@ def test_clear_markers_many_single_zip_cleans_malformed_marker(tmp_path: Path) -
 
 
 def test_clear_markers_many_multiple_zips_keeps_unrelated_markers(tmp_path: Path) -> None:
-    """Multi-target cleanup should delete all matching markers and keep unrelated ones."""
     dir_obj = SymbolArchiveDir(tmp_path)
     _write_verify_pair(tmp_path, "a.zip")
     _write_verify_pair(tmp_path, "b.zip")
@@ -143,7 +136,6 @@ def test_max_source_mtime_uses_newer_source_mtime(
     checksum_mtime: float,
     expected: int,
 ) -> None:
-    """The source freshness timestamp should use the newer zip/checksum mtime."""
     dir_obj = SymbolArchiveDir(tmp_path)
     zip_path = _write_verify_pair(tmp_path, "sample.zip")
     checksum_path = tmp_path / "sample.zip.CHECKSUM"
@@ -157,7 +149,6 @@ def test_write_marker_creates_fresh_timestamped_marker(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Written markers should use a timestamp no older than the source pair."""
     dir_obj = SymbolArchiveDir(tmp_path)
     _write_verify_pair(tmp_path, "sample.zip")
     zip_path = tmp_path / "sample.zip"
@@ -175,7 +166,6 @@ def test_write_marker_creates_fresh_timestamped_marker(
 
 
 def test_is_marker_fresh_returns_true_when_timestamp_equals_source_mtime(tmp_path: Path) -> None:
-    """A marker timestamp matching the source pair should be considered fresh."""
     dir_obj = SymbolArchiveDir(tmp_path)
     zip_path = _write_verify_pair(tmp_path, "sample.zip")
     os.utime(zip_path, (1000.0, 1000.0))
@@ -185,7 +175,6 @@ def test_is_marker_fresh_returns_true_when_timestamp_equals_source_mtime(tmp_pat
 
 
 def test_is_marker_fresh_returns_true_when_timestamp_is_newer(tmp_path: Path) -> None:
-    """A newer marker timestamp should be considered fresh."""
     dir_obj = SymbolArchiveDir(tmp_path)
     zip_path = _write_verify_pair(tmp_path, "sample.zip")
     os.utime(zip_path, (1000.0, 1000.0))
@@ -195,7 +184,6 @@ def test_is_marker_fresh_returns_true_when_timestamp_is_newer(tmp_path: Path) ->
 
 
 def test_is_marker_fresh_returns_false_when_all_timestamps_are_older(tmp_path: Path) -> None:
-    """Older marker timestamps should not be considered fresh."""
     dir_obj = SymbolArchiveDir(tmp_path)
     zip_path = _write_verify_pair(tmp_path, "sample.zip")
     os.utime(zip_path, (1000.9, 1000.9))
@@ -205,7 +193,6 @@ def test_is_marker_fresh_returns_false_when_all_timestamps_are_older(tmp_path: P
 
 
 def test_is_marker_fresh_returns_false_for_empty_timestamps(tmp_path: Path) -> None:
-    """An empty timestamp list should not be considered fresh."""
     dir_obj = SymbolArchiveDir(tmp_path)
     _write_verify_pair(tmp_path, "sample.zip")
 
@@ -213,7 +200,6 @@ def test_is_marker_fresh_returns_false_for_empty_timestamps(tmp_path: Path) -> N
 
 
 def test_discard_failed_removes_zip_and_checksum(tmp_path: Path) -> None:
-    """Failed zip/checksum pairs should be deleted together."""
     dir_obj = SymbolArchiveDir(tmp_path)
     zip_path = _write_verify_pair(tmp_path, "failed.zip")
     checksum_path = tmp_path / "failed.zip.CHECKSUM"
@@ -225,7 +211,6 @@ def test_discard_failed_removes_zip_and_checksum(tmp_path: Path) -> None:
 
 
 def test_remove_orphan_checksum_deletes_only_target_checksum(tmp_path: Path) -> None:
-    """Removing an orphan checksum should not affect other files."""
     dir_obj = SymbolArchiveDir(tmp_path)
     target = tmp_path / "missing.zip.CHECKSUM"
     other = tmp_path / "keep.zip.CHECKSUM"
@@ -239,7 +224,6 @@ def test_remove_orphan_checksum_deletes_only_target_checksum(tmp_path: Path) -> 
 
 
 def test_scan_classifies_fresh_stale_legacy_and_plain_files(tmp_path: Path) -> None:
-    """Scan should skip fresh markers and re-verify stale, legacy, and plain files."""
     dir_obj = SymbolArchiveDir(tmp_path)
     fresh = _write_verify_pair(tmp_path, "fresh.zip")
     stale = _write_verify_pair(tmp_path, "stale.zip")
@@ -262,7 +246,6 @@ def test_scan_classifies_fresh_stale_legacy_and_plain_files(tmp_path: Path) -> N
 
 
 def test_scan_detects_orphan_zip_and_checksum(tmp_path: Path) -> None:
-    """Scan should classify orphan zip and checksum files separately."""
     dir_obj = SymbolArchiveDir(tmp_path)
     orphan_zip = tmp_path / "orphan.zip"
     orphan_zip.write_bytes(b"zip-only")
@@ -294,7 +277,6 @@ def test_scan_preserves_marker_freshness_boundary(
     timestamps: list[int],
     skipped: int,
 ) -> None:
-    """Scan uses the newest marker and rounds the newest source mtime upward."""
     zip_path = _write_verify_pair(tmp_path, "sample.zip")
     os.utime(zip_path, (zip_mtime, zip_mtime))
     os.utime(tmp_path / "sample.zip.CHECKSUM", (checksum_mtime, checksum_mtime))
@@ -308,7 +290,6 @@ def test_scan_preserves_marker_freshness_boundary(
 
 
 def test_scan_missing_directory_returns_empty_result(tmp_path: Path) -> None:
-    """A symbol absent from local storage contributes no files or skipped work."""
     result = SymbolArchiveDir(tmp_path / "missing").scan()
 
     assert result.to_verify == []
@@ -318,7 +299,6 @@ def test_scan_missing_directory_returns_empty_result(tmp_path: Path) -> None:
 
 
 def test_collect_markers_by_zip_returns_empty_for_no_markers(tmp_path: Path) -> None:
-    """Marker collection should return an empty mapping when no markers exist."""
     zip_path = _write_verify_pair(tmp_path, "a.zip")
 
     assert collect_markers_by_zip([zip_path]) == {}
@@ -327,7 +307,6 @@ def test_collect_markers_by_zip_returns_empty_for_no_markers(tmp_path: Path) -> 
 def test_collect_markers_by_zip_collects_legacy_timestamped_and_malformed_markers(
     tmp_path: Path,
 ) -> None:
-    """Marker collection should keep every marker matched to the target zip."""
     zip_path = _write_verify_pair(tmp_path, "a.zip")
     legacy = tmp_path / "a.zip.verified"
     timestamped = tmp_path / "a.zip.100.verified"
@@ -343,7 +322,6 @@ def test_collect_markers_by_zip_collects_legacy_timestamped_and_malformed_marker
 
 
 def test_collect_markers_by_zip_handles_multiple_directories(tmp_path: Path) -> None:
-    """Marker collection should scan each directory independently."""
     dir_a = tmp_path / "dir_a"
     dir_b = tmp_path / "dir_b"
     zip_a = _write_verify_pair(dir_a, "a.zip")

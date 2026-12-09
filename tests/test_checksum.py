@@ -1,5 +1,3 @@
-"""Tests for archive checksum helpers."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,7 +8,6 @@ from binance_datatool.archive import calc_sha256, read_expected_checksum, verify
 
 
 def test_calc_sha256() -> None:
-    """SHA256 calculation should match the known sample archive digest."""
     zip_path = Path("tests/data/BTCUSDT-1m-2020-01-01.zip")
 
     assert (
@@ -19,7 +16,6 @@ def test_calc_sha256() -> None:
 
 
 def test_read_expected_checksum() -> None:
-    """Checksum files should expose the first token as the expected digest."""
     zip_path = Path("tests/data/BTCUSDT-1m-2020-01-01.zip")
 
     assert (
@@ -29,7 +25,6 @@ def test_read_expected_checksum() -> None:
 
 
 def test_verify_single_file_passes() -> None:
-    """Matching sample files should verify successfully."""
     zip_path = Path("tests/data/BTCUSDT-1m-2020-01-01.zip")
 
     result = verify_single_file(zip_path)
@@ -40,7 +35,6 @@ def test_verify_single_file_passes() -> None:
 
 
 def test_verify_single_file_fails(tmp_path) -> None:
-    """Checksum mismatches should be reported without raising."""
     zip_path = tmp_path / "BTCUSDT-1m-2020-01-01.zip"
     zip_path.write_bytes(b"not the sample payload")
     (tmp_path / "BTCUSDT-1m-2020-01-01.zip.CHECKSUM").write_text(
@@ -63,7 +57,6 @@ def test_verify_single_file_fails(tmp_path) -> None:
     [b"", b" \n\t", b"not-a-checksum file.zip", b"abc file.zip", b"g" * 64, b"\xff"],
 )
 def test_verify_single_file_reports_invalid_checksum(tmp_path, content: bytes) -> None:
-    """Malformed checksum contents identify the invalid checksum file."""
     zip_path = tmp_path / "file.zip"
     zip_path.write_bytes(b"archive payload")
     checksum_path = tmp_path / "file.zip.CHECKSUM"

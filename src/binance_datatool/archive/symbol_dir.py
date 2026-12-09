@@ -1,5 +1,3 @@
-"""Local symbol archive directory helpers."""
-
 from __future__ import annotations
 
 import math
@@ -22,14 +20,11 @@ __all__ = ["SymbolArchiveDir", "create_symbol_archive_dir"]
 
 
 class _DownloadSnapshot:
-    """Operation-local requested entries, with bounded work for sparse selections."""
-
     def __init__(self, path: Path, names: Collection[str]) -> None:
         self.path = path
         self.entries: dict[str, os.DirEntry[str]] = {}
         self.complete = False
-        # Opening a large directory costs more than direct lookup for small
-        # selections, even when iteration is bounded (see docs/reference/performance.md).
+        # Even opening a large directory costs more than direct lookups for small selections.
         if len(names) <= 16:
             return
         wanted = set(names)
@@ -77,8 +72,6 @@ class _DownloadSnapshot:
 
 @dataclass(slots=True)
 class SymbolScanResult:
-    """Per-symbol scan outcome used internally by archive workflows."""
-
     to_verify: list[Path]
     orphan_zips: list[Path]
     orphan_checksums: list[Path]
@@ -87,12 +80,10 @@ class SymbolScanResult:
 
 
 def _source_freshness_timestamp(zip_mtime: float, checksum_mtime: float) -> int:
-    """Round the newest source modification time up to marker precision."""
     return math.ceil(max(zip_mtime, checksum_mtime))
 
 
 def _match_marker_to_zip(marker_name: str, zip_names: set[str]) -> str | None:
-    """Match a marker filename to the zip filename it belongs to."""
     without_suffix = marker_name.removesuffix(".verified")
     if without_suffix in zip_names:
         return without_suffix
@@ -108,7 +99,6 @@ def _parse_marker_timestamps(
     verified_names: set[str],
     zip_names: set[str],
 ) -> dict[str, list[int]]:
-    """Parse timestamped verified markers and group them by zip name."""
     markers: dict[str, list[int]] = defaultdict(list)
     for name in verified_names:
         without_suffix = name.removesuffix(".verified")
@@ -130,7 +120,7 @@ def _parse_marker_timestamps(
 
 
 def collect_markers_by_zip(zip_paths: Sequence[Path]) -> dict[Path, list[Path]]:
-    """Collect all verification markers for a list of zip files."""
+    """Group untimestamped and single-component markers by ZIP. Omit ZIPs without matches."""
     dirs_to_zip_names: dict[Path, set[str]] = defaultdict(set)
     for zip_path in zip_paths:
         dirs_to_zip_names[zip_path.parent].add(zip_path.name)
@@ -146,35 +136,25 @@ def collect_markers_by_zip(zip_paths: Sequence[Path]) -> dict[Path, list[Path]]:
 
 
 class SymbolArchiveDir:
-    """One local symbol archive directory."""
-
     def __init__(self, path: Path) -> None:
-        """Initialize the symbol archive directory helper."""
         self.path = path
 
     def download_snapshot(self, names: Collection[str]) -> _DownloadSnapshot:
-        """Read requested download entries once without verification classification.
-
-        Dense selections reuse directory entries. Sparse selections bound unrelated
-        visits and use direct lookups for entries outside the partial snapshot.
-        Metadata is read lazily so callers retain their comparison order.
-        """
+        """Snapshot the requested objects and control files for this operation. Follow symlinks."""
         return _DownloadSnapshot(self.path, names)
 
     def zip_path(self, zip_name: str) -> Path:
-        """Return the local path for a zip file in this directory."""
         return self.path / zip_name
 
     def checksum_path(self, zip_name: str) -> Path:
-        """Return the local checksum path for a zip file in this directory."""
         return self.path / f"{zip_name}.CHECKSUM"
 
     def clear_markers(self, zip_name: str) -> None:
-        """Delete all verification markers for one zip file."""
+        """Clear untimestamped markers and all names matching the single-target marker glob."""
         self.clear_markers_many([zip_name])
 
     def clear_markers_many(self, zip_names: Collection[str]) -> None:
-        """Delete verification markers for one or more zip files."""
+        """Clear markers with the broad glob for one target or one suffix component for groups."""
         if not zip_names:
             return
 
@@ -191,31 +171,29 @@ class SymbolArchiveDir:
                 marker_path.unlink(missing_ok=True)
 
     def max_source_mtime(self, zip_name: str) -> int:
-        """Return the normalized freshness timestamp for a zip/checksum pair."""
+        """Round the later ZIP or checksum mtime up to a whole second."""
         zip_path = self.zip_path(zip_name)
         checksum_path = self.checksum_path(zip_name)
         return _source_freshness_timestamp(zip_path.stat().st_mtime, checksum_path.stat().st_mtime)
 
     def is_marker_fresh(self, zip_name: str, timestamps: list[int]) -> bool:
-        """Return True when any marker timestamp is fresh for this zip file."""
+        """Accept the newest marker timestamp at or beyond the rounded source mtime."""
         return bool(timestamps) and max(timestamps) >= self.max_source_mtime(zip_name)
 
     def write_marker(self, zip_name: str) -> None:
-        """Create a fresh timestamped marker for a verified zip file."""
+        """Touch a timestamped marker at least as new as the ZIP and checksum."""
         timestamp = max(int(time.time()), self.max_source_mtime(zip_name))
         (self.path / f"{zip_name}.{timestamp}.verified").touch()
 
     def discard_failed(self, zip_name: str) -> None:
-        """Delete a failed zip/checksum pair."""
         self.zip_path(zip_name).unlink(missing_ok=True)
         self.checksum_path(zip_name).unlink(missing_ok=True)
 
     def remove_orphan_checksum(self, checksum_name: str) -> None:
-        """Delete an orphan checksum file."""
         (self.path / checksum_name).unlink(missing_ok=True)
 
     def scan(self) -> SymbolScanResult:
-        """Classify local verify work in one directory pass, sorting each path list."""
+        """Sort pending and orphan paths in one pass. A missing directory yields no work."""
         try:
             entries = os.scandir(self.path)
         except (FileNotFoundError, NotADirectoryError):
@@ -300,7 +278,7 @@ def create_symbol_archive_dir(
     symbol: str,
     interval: str | None = None,
 ) -> SymbolArchiveDir:
-    """Build the local directory helper that stores files for one symbol."""
+    """Build a directory handle without creating the directory on disk."""
     path = archive_home.joinpath(
         *archive_path_parts(market_type, data_freq, data_type, symbol, interval)
     )

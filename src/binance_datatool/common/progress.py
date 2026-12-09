@@ -1,5 +1,3 @@
-"""Shared progress-reporting helpers."""
-
 from __future__ import annotations
 
 import sys
@@ -16,7 +14,7 @@ from tqdm import tqdm
 
 @dataclass(slots=True, frozen=True)
 class ProgressEvent:
-    """Single progress tick payload."""
+    """One progress update. count is the number of units represented by the event."""
 
     name: str
     ok: bool
@@ -24,8 +22,6 @@ class ProgressEvent:
 
 
 class ProgressReporter(Protocol):
-    """Context-managed progress reporter."""
-
     def __enter__(self) -> ProgressReporter: ...
 
     def __exit__(
@@ -39,8 +35,6 @@ class ProgressReporter(Protocol):
 
 
 class _ReporterState:
-    """Shared counter and formatting state for progress reporters."""
-
     def __init__(self, *, total: int, description: str) -> None:
         self._total = total
         self._description = description
@@ -50,21 +44,17 @@ class _ReporterState:
 
     @property
     def done(self) -> int:
-        """Return the number of processed units."""
         return self._done
 
     @property
     def ok(self) -> int:
-        """Return the number of successful units."""
         return self._ok
 
     @property
     def fail(self) -> int:
-        """Return the number of failed units."""
         return self._fail
 
     def _advance(self, event: ProgressEvent) -> None:
-        """Apply one progress event to the internal counters."""
         self._done += event.count
         if event.ok:
             self._ok += event.count
@@ -72,7 +62,6 @@ class _ReporterState:
         self._fail += event.count
 
     def _summary_line(self, status: str) -> str:
-        """Build the final summary line."""
         return (
             f"[{self._description}] {status}: "
             f"{self._done}/{self._total} ok={self._ok} fail={self._fail}"
@@ -100,7 +89,6 @@ class LogReporter(_ReporterState):
         self._emit(self._summary_line(status))
 
     def tick(self, event: ProgressEvent) -> None:
-        """Record one progress update and emit a sampled log line."""
         previous_done = self._done
         self._advance(event)
         if self._total <= 0:
@@ -110,11 +98,9 @@ class LogReporter(_ReporterState):
         self._emit(self._progress_line(event.name))
 
     def _emit(self, line: str) -> None:
-        """Send one progress line to loguru."""
         logger.info(line)
 
     def _progress_line(self, name: str) -> str:
-        """Build one sampled progress line."""
         pct = min(100, round(100 * self._done / self._total))
         return (
             f"[{self._description}] {pct}% ({self._done}/{self._total}) "
@@ -134,12 +120,7 @@ class TqdmReporter(_ReporterState):
         self._bar: Any | None = None
 
     def __enter__(self) -> TqdmReporter:
-        """Set up the tqdm bar.
-
-        Raises:
-            RuntimeError: If another ``TqdmReporter`` is already active in
-                the same process.
-        """
+        """Raise RuntimeError if another tqdm reporter is active in this process."""
         with self._active_lock:
             if type(self)._active:
                 msg = "TqdmReporter does not support nested reporters in the same process."
@@ -162,7 +143,6 @@ class TqdmReporter(_ReporterState):
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        """Write the final summary and close the tqdm bar."""
         del exc, tb
         status = "complete" if exc_type is None else "aborted"
         try:
@@ -174,7 +154,7 @@ class TqdmReporter(_ReporterState):
                 type(self)._active = False
 
     def tick(self, event: ProgressEvent) -> None:
-        """Record one progress update and refresh the tqdm postfix."""
+        """Raise RuntimeError if called before entering the reporter."""
         if self._bar is None:
             msg = "TqdmReporter must be entered before calling tick()."
             raise RuntimeError(msg)
@@ -184,7 +164,6 @@ class TqdmReporter(_ReporterState):
         self._bar.set_postfix(ok=self._ok, fail=self._fail, last=event.name[:40])
 
     def _write_terminal_line(self, line: str) -> None:
-        """Write one terminal-safe line while the progress bar is active."""
         tqdm.write(line, file=self._stderr)
 
 
@@ -195,19 +174,10 @@ def make_reporter(
     description: str,
     log_interval: int | None = None,
 ) -> ProgressReporter:
-    """Create the configured reporter implementation.
+    """Select a stderr bar or sampled INFO logs. Enter the reporter before sending events.
 
-    Args:
-        progress_bar: When ``True``, return a :class:`TqdmReporter` with an
-            interactive progress bar; otherwise return a :class:`LogReporter`
-            that emits sampled log lines.
-        total: Total number of expected progress units.
-        description: Human-readable label shown in progress output.
-        log_interval: Units between sampled log updates; defaults to about 20
-            updates over the run. Use 1 to log each tick. Ignored by the bar.
-
-    Returns:
-        A :class:`ProgressReporter` ready for use as a context manager.
+    log_interval sets the number of units between log updates. The default samples about
+    20 updates over the run. The bar ignores this setting.
     """
     if progress_bar:
         return TqdmReporter(total=total, description=description)

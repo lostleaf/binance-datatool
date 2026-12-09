@@ -1,5 +1,3 @@
-"""Workflow for verifying local archive files."""
-
 from __future__ import annotations
 
 import multiprocessing
@@ -54,8 +52,6 @@ def _initialize_verify_worker() -> None:
 
 
 class ArchiveVerifyWorkflow:
-    """Workflow for verifying local archive zip files against SHA256 checksums."""
-
     def __init__(
         self,
         market_type: MarketType,
@@ -69,22 +65,7 @@ class ArchiveVerifyWorkflow:
         n_workers: int | None = None,
         progress_bar: bool = False,
     ) -> None:
-        """Initialize the verify workflow.
-
-        Args:
-            market_type: Market type to query.
-            data_freq: Partition frequency.
-            data_type: Dataset type.
-            symbols: Symbols to verify, preserving caller order.
-            archive_home: Root directory for local archive data storage.
-            interval: Interval directory for kline-class data types.
-            keep_failed: When ``True``, retain failed zip and checksum files
-                instead of deleting them.
-            dry_run: When ``True``, scan and classify files without verifying
-                or mutating the filesystem.
-            n_workers: Process pool size. Defaults to ``max(1, cpu_count - 2)``.
-            progress_bar: Whether to display a tqdm progress bar on stderr.
-        """
+        """Default to the CPU count minus two workers, with a minimum of one."""
         validate_interval(data_type, interval)
 
         self.market_type = market_type
@@ -100,7 +81,6 @@ class ArchiveVerifyWorkflow:
         self._markers_by_zip: dict[Path, list[Path]] = {}
 
     def _scan_symbol(self, symbol: str) -> SymbolScanResult:
-        """Scan one symbol directory and classify its files."""
         dir_obj = create_symbol_archive_dir(
             self.archive_home,
             self.market_type,
@@ -112,7 +92,6 @@ class ArchiveVerifyWorkflow:
         return dir_obj.scan()
 
     def _scan(self) -> VerifyDiffResult:
-        """Scan local symbol directories and classify verify work."""
         self._markers_by_zip = {}
         if not self.symbols:
             return VerifyDiffResult(to_verify=[], skipped=0, orphan_zips=[], orphan_checksums=[])
@@ -144,7 +123,6 @@ class ArchiveVerifyWorkflow:
         )
 
     def _clean_orphans(self, diff_result: VerifyDiffResult) -> None:
-        """Apply orphan cleanup rules before verification."""
         for zip_path in diff_result.orphan_zips:
             self._clear_scanned_markers(zip_path)
         for checksum_path in diff_result.orphan_checksums:
@@ -152,7 +130,6 @@ class ArchiveVerifyWorkflow:
             SymbolArchiveDir(checksum_path.parent).remove_orphan_checksum(checksum_path.name)
 
     def _clear_scanned_markers(self, zip_path: Path) -> None:
-        """Clear markers already discovered by the symbol scan."""
         for marker_path in self._markers_by_zip.pop(zip_path, []):
             marker_path.unlink(missing_ok=True)
 
@@ -205,12 +182,8 @@ class ArchiveVerifyWorkflow:
         }
 
     def run(self) -> VerifyDiffResult | VerifyResult:
-        """Run the local verify workflow.
-
-        Returns:
-            :class:`VerifyDiffResult` when ``dry_run`` is enabled, otherwise
-            :class:`VerifyResult` with aggregated counts and per-file failure
-            details.
+        """A dry-run scans without cleanup or hashing. A real run cleans orphans and applies
+        each comparison before reporting progress. keep_failed retains failed ZIP/checksum pairs.
         """
         logger.info("scanning local store for verify work")
         diff_result = self._scan()

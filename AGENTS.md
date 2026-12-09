@@ -16,8 +16,10 @@
 
 ## Task guidance
 
-- Before structural or cross-layer changes, read [architecture](docs/architecture.md).
-- Before adding a command, workflow, enum member, or command group, read
-  [extending the project](docs/extending.md).
-- Before changing tests, fixtures, or test layout, read [test organization](docs/reference/testing.md).
-- For module and CLI behavior, start at the [reference index](docs/reference/README.md).
+- Before changing layer dependencies, Python interfaces, historical symbol inference or
+  transfer and verification outcomes, read [architecture](docs/architecture.md).
+- For listing requests, proxy settings, storage paths or verification markers, read the
+  [archive protocol](docs/archive-protocol.md).
+- Before changing tests, fixtures or CI checks, read the [testing guide](docs/testing.md).
+- When a release changes a caller's commands, imports, result fields or stored data, update
+  the [migration notes](docs/migration.md).

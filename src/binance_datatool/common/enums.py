@@ -1,45 +1,30 @@
-"""Shared enums for Binance market archive paths."""
-
 from enum import StrEnum
 
 __all__ = ["ContractType", "DataFrequency", "DataType", "MarketType"]
 
 
 class MarketType(StrEnum):
-    """Binance trading market type"""
-
-    spot = "spot"  # Spot trading market
+    spot = "spot"
     um = "um"  # USDⓈ-M perpetual and delivery futures
     cm = "cm"  # COIN-M perpetual and delivery futures
 
     @property
     def s3_path(self) -> str:
-        """Return the S3 directory path component for this market type.
-
-        Returns:
-            Path segment such as ``"spot"`` or ``"futures/um"``.
-        """
+        """Relative market path, including the futures/ prefix for UM and CM."""
         if self is MarketType.spot:
             return "spot"
         return f"futures/{self.value}"
 
 
 class DataFrequency(StrEnum):
-    """Partition frequency on data.binance.vision.
-
-    Determines whether archive files are partitioned by day or by month.
-    """
+    """Calendar partition of an archive file."""
 
     daily = "daily"
     monthly = "monthly"
 
 
 class DataType(StrEnum):
-    """Dataset type on data.binance.vision.
-
-    Each member name uses ``snake_case`` while the value matches the
-    S3 path segment exactly (e.g. ``"fundingRate"``).
-    """
+    """Enum values match the case-sensitive dataset names in S3 keys."""
 
     klines = "klines"
     agg_trades = "aggTrades"
@@ -55,13 +40,7 @@ class DataType(StrEnum):
 
     @property
     def has_interval_layer(self) -> bool:
-        """Return whether this data type uses an interval directory layer.
-
-        Returns:
-            ``True`` for kline-class data types whose S3 path includes
-            an interval directory segment (e.g. ``"1m"``, ``"1h"``);
-            ``False`` otherwise.
-        """
+        """Whether files live in an interval subdirectory below the symbol."""
         return self in {
             DataType.klines,
             DataType.index_price_klines,
@@ -71,7 +50,5 @@ class DataType(StrEnum):
 
 
 class ContractType(StrEnum):
-    """Futures contract settlement style."""
-
     perpetual = "perpetual"  # No expiry date; position stays open until closed
     delivery = "delivery"  # Expires on a fixed settlement date (e.g. 240927)

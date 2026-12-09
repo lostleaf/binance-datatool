@@ -1,5 +1,3 @@
-"""Verification persistence and real process-group interruption regressions."""
-
 from __future__ import annotations
 
 import hashlib
@@ -149,7 +147,6 @@ def run_cli(home: Path, *, interrupt=True, json_output=False, child=CHILD) -> di
 
 
 def test_verify_persists_before_progress(tmp_path, monkeypatch):
-    """Acknowledged successes survive interruption before the batch completes."""
     directory = create_symbol_archive_dir(
         tmp_path, MarketType.spot, DataFrequency.daily, DataType.trades, "BTCUSDT"
     )
@@ -185,7 +182,6 @@ def test_verify_persists_before_progress(tmp_path, monkeypatch):
 @pytest.mark.skipif(sys.platform != "linux", reason="requires POSIX groups and /proc")
 @pytest.mark.parametrize("json_output", [False, True])
 def test_cli_one_sigint_retains_successes_and_resumes(tmp_path, json_output):
-    """A real group signal preserves acknowledged work and leaves no workers."""
     directory = populate(tmp_path, 120, 32 * 1024 * 1024)
     result = run_cli(tmp_path, json_output=json_output)
     assert result["signaled"], result
@@ -225,7 +221,6 @@ def test_cli_one_sigint_retains_successes_and_resumes(tmp_path, json_output):
 @pytest.mark.skipif(sys.platform != "linux", reason="requires POSIX groups and /proc")
 @pytest.mark.parametrize("phase", ["submission", "startup"])
 def test_cli_interrupt_during_pool_start_and_submission(tmp_path, phase):
-    """Real workers are reclaimed even while pool ownership is being established."""
     populate(tmp_path, 50, 1024 * 1024)
     if phase == "submission":
         setup = """
@@ -271,7 +266,6 @@ BaseProcess.start = start
 def test_verify_mixed_outcomes_use_scan_markers_and_order_failures(
     tmp_path, monkeypatch, keep_failed
 ):
-    """Completion order applies effects; failure output retains original path order."""
     paths = []
     old_markers = []
     for symbol, names in (
@@ -341,7 +335,6 @@ def test_verify_mixed_outcomes_use_scan_markers_and_order_failures(
 
 
 def test_verify_failed_marker_write_does_not_advance_progress(tmp_path, monkeypatch):
-    """Filesystem errors propagate before a result is acknowledged."""
     populate(tmp_path, 1, 32)
     events = []
     original_tick = LogReporter.tick
@@ -369,7 +362,6 @@ def test_verify_failed_marker_write_does_not_advance_progress(tmp_path, monkeypa
 
 
 def test_verify_dry_run_never_starts_workers_or_changes_files(tmp_path, monkeypatch):
-    """A dry scan preserves stale markers and orphans without hashing or workers."""
     directory = populate(tmp_path, 2, 64)
     (directory / "000000.zip.verified").touch()
     (directory / "orphan.zip").write_bytes(b"orphan")

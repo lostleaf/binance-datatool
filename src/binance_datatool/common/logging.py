@@ -1,5 +1,3 @@
-"""CLI logging helpers."""
-
 from __future__ import annotations
 
 import sys
@@ -16,11 +14,7 @@ _FORMAT = (
 
 
 def configure_cli_logging(verbosity: int) -> None:
-    """Configure loguru for a CLI invocation.
-
-    Args:
-        verbosity: 0 = WARNING, 1 = INFO, 2+ = DEBUG.
-    """
+    """Replace loguru sinks with stderr output at WARNING (0), INFO (1), or DEBUG (2+)."""
     logger.remove()
 
     if verbosity >= 2:

@@ -1,5 +1,3 @@
-"""Tests for common symbol filters."""
-
 from __future__ import annotations
 
 from binance_datatool.common import (
@@ -16,7 +14,6 @@ from binance_datatool.common import (
 
 
 def test_spot_symbol_filter_matches_all_supported_dimensions() -> None:
-    """Spot filters should honor quote, leverage, and stable-pair constraints."""
     regular = SpotSymbolInfo(
         symbol="BTCUSDT",
         base_asset="BTC",
@@ -47,7 +44,6 @@ def test_spot_symbol_filter_matches_all_supported_dimensions() -> None:
 
 
 def test_spot_symbol_filter_call_preserves_order_and_handles_edge_cases() -> None:
-    """Spot batch filtering should preserve input order and accept empty input."""
     symbols = [
         SpotSymbolInfo(
             symbol="ETHBTC",
@@ -82,7 +78,6 @@ def test_spot_symbol_filter_call_preserves_order_and_handles_edge_cases() -> Non
 
 
 def test_um_symbol_filter_matches_quote_contract_type_and_stable_pair() -> None:
-    """USDⓈ-M filters should honor quote, contract type, and stable-pair constraints."""
     perpetual = UmSymbolInfo(
         symbol="BTCUSDT",
         base_asset="BTC",
@@ -114,7 +109,6 @@ def test_um_symbol_filter_matches_quote_contract_type_and_stable_pair() -> None:
 
 
 def test_um_symbol_filter_call_handles_empty_and_all_filtered() -> None:
-    """USDⓈ-M batch filtering should preserve order and support empty results."""
     symbols = [
         UmSymbolInfo(
             symbol="BTCUSDT",
@@ -138,7 +132,6 @@ def test_um_symbol_filter_call_handles_empty_and_all_filtered() -> None:
 
 
 def test_cm_symbol_filter_matches_contract_type() -> None:
-    """COIN-M filters should only depend on contract type."""
     perpetual = CmSymbolInfo(
         symbol="BTCUSD_PERP",
         base_asset="BTC",
@@ -160,7 +153,6 @@ def test_cm_symbol_filter_matches_contract_type() -> None:
 
 
 def test_build_symbol_filter_returns_none_when_no_applicable_constraints_are_enabled() -> None:
-    """The builder should skip creating filters when every relevant option is a no-op."""
     assert (
         build_symbol_filter(
             market_type=MarketType.spot,
@@ -194,7 +186,6 @@ def test_build_symbol_filter_returns_none_when_no_applicable_constraints_are_ena
 
 
 def test_build_symbol_filter_returns_market_specific_filter_types() -> None:
-    """The builder should produce the expected filter dataclass for each market."""
     spot_filter = build_symbol_filter(
         market_type=MarketType.spot,
         quote_assets=frozenset({"USDT"}),
