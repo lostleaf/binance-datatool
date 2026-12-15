@@ -7,6 +7,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import aiohttp
 import pytest
@@ -16,7 +17,6 @@ from binance_datatool.archive import (
     ArchiveFile,
     Aria2DownloadResult,
     Aria2NotFoundError,
-    SymbolArchiveDir,
 )
 from binance_datatool.common import (
     CmSymbolFilter,
@@ -32,14 +32,20 @@ from binance_datatool.workflow import (
     ArchiveListFilesWorkflow,
     ArchiveListSymbolsWorkflow,
     ArchiveVerifyWorkflow,
-    DiffEntry,
     DiffResult,
+    DownloadResult,
     ListFilesResult,
     ListSymbolsResult,
     VerifyDiffResult,
     VerifyResult,
 )
 from conftest import FakeArchiveClient
+
+if TYPE_CHECKING:
+    from collections import Counter
+    from typing import Never
+
+    from binance_datatool.archive import DownloadRequest
 
 
 def _write_verify_pair(
@@ -647,7 +653,7 @@ async def test_archive_download_workflow_redownloads_size_mismatch(tmp_path: Pat
     local_file.parent.mkdir(parents=True, exist_ok=True)
     local_file.write_bytes(b"truncated")
     os.utime(local_file, (remote.last_modified.timestamp() + 100,) * 2)
-    verified_marker = local_file.parent / f"{local_file.name}.verified"
+    verified_marker = local_file.parent / f"{local_file.name}.123.verified"
     verified_marker.write_text("", encoding="utf-8")
 
     captured_requests: list = []
@@ -693,7 +699,7 @@ async def test_archive_download_workflow_redownloads_file_with_aria2_control(
     os.utime(local_file, (remote.last_modified.timestamp() + 100,) * 2)
     control_file = local_file.with_name(f"{local_file.name}.aria2")
     control_file.write_bytes(b"incomplete")
-    verified_marker = local_file.parent / f"{local_file.name}.verified"
+    verified_marker = local_file.parent / f"{local_file.name}.123.verified"
     verified_marker.write_text("", encoding="utf-8")
 
     captured_requests: list = []
@@ -723,55 +729,6 @@ async def test_archive_download_workflow_redownloads_file_with_aria2_control(
     assert [request.local_path for request in captured_requests] == [local_file]
     assert not control_file.exists()
     assert not verified_marker.exists()
-
-
-@pytest.mark.asyncio
-async def test_archive_download_workflow_invalidates_new_and_legacy_verified_markers(
-    tmp_path,
-) -> None:
-    checksum_remote = ArchiveFile(
-        key=(
-            "data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-03.zip.CHECKSUM"
-        ),
-        size=10,
-        last_modified=datetime(2026, 4, 3, 8, 6, 34, tzinfo=UTC),
-    )
-    local_checksum = tmp_path / Path(checksum_remote.key)
-    local_zip = local_checksum.with_name(local_checksum.name.removesuffix(".CHECKSUM"))
-    local_checksum.parent.mkdir(parents=True, exist_ok=True)
-    local_checksum.write_text("old checksum", encoding="utf-8")
-    local_zip.write_text("zip bytes", encoding="utf-8")
-    os.utime(local_checksum, (checksum_remote.last_modified.timestamp() - 100,) * 2)
-
-    legacy_marker = local_zip.parent / f"{local_zip.name}.verified"
-    timestamped_marker = local_zip.parent / f"{local_zip.name}.1712678400.verified"
-    legacy_marker.write_text("", encoding="utf-8")
-    timestamped_marker.write_text("", encoding="utf-8")
-
-    captured_requests: list = []
-
-    def fake_download(requests, **kwargs):
-        del kwargs
-        captured_requests.extend(requests)
-        return Aria2DownloadResult(requested=len(requests), failed_requests=[])
-
-    workflow = ArchiveDownloadWorkflow(
-        market_type=MarketType.um,
-        data_freq=DataFrequency.monthly,
-        data_type=DataType.funding_rate,
-        symbols=["BTCUSDT"],
-        archive_home=tmp_path,
-        dry_run=False,
-        client=FakeArchiveClient(files_by_symbol={"BTCUSDT": [checksum_remote]}),
-        download_func=fake_download,
-    )
-
-    result = await workflow.run()
-
-    assert result.failed == 0
-    assert len(captured_requests) == 1
-    assert not legacy_marker.exists()
-    assert not timestamped_marker.exists()
 
 
 @pytest.mark.asyncio
@@ -853,77 +810,85 @@ async def test_archive_download_workflow_dry_run_keeps_verified_markers(tmp_path
     result = await workflow.run()
 
     assert isinstance(result, DiffResult)
+    assert local_checksum.read_text(encoding="utf-8") == "old checksum"
+    assert local_zip.read_text(encoding="utf-8") == "zip bytes"
     assert legacy_marker.exists()
     assert timestamped_marker.exists()
 
 
-def test_archive_download_workflow_groups_marker_invalidation_by_directory(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+@pytest.mark.parametrize("count", [1, 24])
+async def test_download_invalidates_markers_once_per_directory_before_transfer(
+    tmp_path: Path, directory_scans: Counter[Path], count: int
 ) -> None:
-    base_dir = tmp_path / "data" / "futures" / "um" / "monthly" / "fundingRate" / "BTCUSDT"
-    _write_verify_pair(base_dir, "first.zip")
-    _write_verify_pair(base_dir, "second.zip")
-    first_marker = base_dir / "first.zip.verified"
-    second_marker = base_dir / "second.zip.bad.verified"
-    unrelated_marker = base_dir / "third.zip.100.verified"
-    first_marker.write_text("", encoding="utf-8")
-    second_marker.write_text("", encoding="utf-8")
-    unrelated_marker.write_text("", encoding="utf-8")
+    files: dict[str, list[ArchiveFile]] = {}
+    updated = set()
+    invalidated = set()
+    preserved = set()
+    for symbol, suffix in (("BTCUSDT", ".zip"), ("ETHUSDT", ".zip.CHECKSUM")):
+        directory = _symbol_verify_dir(tmp_path, symbol=symbol)
+        files[symbol] = []
+        for day in range(1, count + 1):
+            stem = f"{symbol}-1m-2025-01-{day:02}"
+            path = _write_verify_pair(directory, f"{stem}.zip")
+            target = directory / f"{stem}{suffix}"
+            updated.add(target)
+            files[symbol].append(
+                ArchiveFile(
+                    key=target.relative_to(tmp_path).as_posix(),
+                    size=target.stat().st_size,
+                    last_modified=datetime(2025, 1, 1, tzinfo=UTC),
+                )
+            )
+            invalidated.add(directory / f"{path.name}.123.verified")
+            preserved.update(
+                (
+                    directory / f"{path.name}.verified",
+                    directory / f"{path.name}.bad.verified",
+                    directory / f"{target.name}.aria2",
+                )
+            )
+        # A new object has no local version to invalidate.
+        files[symbol].append(
+            ArchiveFile(
+                key=(directory / "new.zip").relative_to(tmp_path).as_posix(),
+                size=10,
+                last_modified=datetime(2025, 1, 1, tzinfo=UTC),
+            )
+        )
+        preserved.add(directory / "new.zip.123.verified")
 
-    calls: list[tuple[Path, set[str]]] = []
-    original_clear = SymbolArchiveDir.clear_markers_many
+    for marker in invalidated | preserved:
+        marker.touch()
 
-    def record_clear(self: SymbolArchiveDir, zip_names) -> None:
-        calls.append((self.path, set(zip_names)))
-        original_clear(self, zip_names)
-
-    monkeypatch.setattr(SymbolArchiveDir, "clear_markers_many", record_clear)
+    def download(requests: list[DownloadRequest], **kwargs: object) -> Aria2DownloadResult:
+        assert updated <= {request.local_path for request in requests}
+        assert not any(marker.exists() for marker in invalidated)
+        assert all(path.exists() for path in preserved)
+        return Aria2DownloadResult(requested=len(requests), failed_requests=[])
 
     workflow = ArchiveDownloadWorkflow(
-        market_type=MarketType.um,
-        data_freq=DataFrequency.monthly,
-        data_type=DataType.funding_rate,
-        symbols=["BTCUSDT"],
-        archive_home=tmp_path,
+        MarketType.spot,
+        DataFrequency.daily,
+        DataType.klines,
+        list(files),
+        tmp_path,
+        interval="1m",
+        client=FakeArchiveClient(files_by_symbol=files),
+        download_func=download,
         dry_run=True,
     )
-    entries = [
-        DiffEntry(
-            remote=ArchiveFile(
-                key="data/futures/um/monthly/fundingRate/BTCUSDT/first.zip",
-                size=10,
-                last_modified=datetime(2026, 4, 3, 8, 6, 34, tzinfo=UTC),
-            ),
-            local_path=base_dir / "first.zip",
-            reason="updated",
-        ),
-        DiffEntry(
-            remote=ArchiveFile(
-                key="data/futures/um/monthly/fundingRate/BTCUSDT/second.zip.CHECKSUM",
-                size=10,
-                last_modified=datetime(2026, 4, 3, 8, 6, 34, tzinfo=UTC),
-            ),
-            local_path=base_dir / "second.zip.CHECKSUM",
-            reason="updated",
-        ),
-        DiffEntry(
-            remote=ArchiveFile(
-                key="data/futures/um/monthly/fundingRate/BTCUSDT/third.zip",
-                size=10,
-                last_modified=datetime(2026, 4, 3, 8, 6, 34, tzinfo=UTC),
-            ),
-            local_path=base_dir / "third.zip",
-            reason="new",
-        ),
-    ]
+    # Subtract the metadata scans of the same read-only plan from the real run.
+    await workflow.run()
+    planning_scans = directory_scans.copy()
+    directory_scans.clear()
+    workflow.dry_run = False
+    result = await workflow.run()
 
-    workflow._invalidate_verified_markers(entries)
-
-    assert calls == [(base_dir, {"first.zip", "second.zip"})]
-    assert not first_marker.exists()
-    assert not second_marker.exists()
-    assert unrelated_marker.exists()
+    assert isinstance(result, DownloadResult)
+    assert result.downloaded == len(updated) + len(files)
+    assert directory_scans - planning_scans == {
+        _symbol_verify_dir(tmp_path, symbol=symbol): 1 for symbol in files
+    }
 
 
 @pytest.mark.asyncio
@@ -1112,135 +1077,101 @@ def test_verify_workflow_dry_run_preserves_files(tmp_path) -> None:
     assert timestamped_marker.exists()
 
 
-def test_verify_workflow_processes_results_default(tmp_path) -> None:
-    base_dir = _symbol_verify_dir(tmp_path)
-    _write_verify_pair(base_dir, "passed.zip", content=b"passed")
-    failed = _write_verify_pair(base_dir, "failed.zip", content=b"failed")
-    (base_dir / "failed.zip.CHECKSUM").write_text(
-        f"{hashlib.sha256(b'wrong').hexdigest()}  failed.zip\n",
-        encoding="utf-8",
-    )
-    failed_marker = base_dir / "failed.zip.100.verified"
-    failed_marker.write_text("", encoding="utf-8")
+@pytest.mark.parametrize("keep_failed", [False, True])
+def test_verify_workflow_clears_only_valid_markers_on_failure(
+    tmp_path: Path, keep_failed: bool
+) -> None:
+    directory = _symbol_verify_dir(tmp_path)
+    failed = _write_verify_pair(directory, "failed.zip")
+    checksum = directory / "failed.zip.CHECKSUM"
+    checksum.write_text("0" * 64, encoding="utf-8")
+    legacy = directory / "failed.zip.verified"
+    malformed = directory / "failed.zip.+9999999999.verified"
+    for marker in (legacy, malformed, directory / "failed.zip.100.verified"):
+        marker.touch()
 
-    orphan_zip = base_dir / "orphan.zip"
-    orphan_zip.write_bytes(b"orphan")
-    orphan_zip_marker = base_dir / "orphan.zip.200.verified"
-    orphan_zip_marker.write_text("", encoding="utf-8")
-
-    orphan_checksum = base_dir / "missing.zip.CHECKSUM"
-    orphan_checksum.write_text("abc  missing.zip\n", encoding="utf-8")
-    orphan_checksum_marker = base_dir / "missing.zip.300.verified"
-    orphan_checksum_marker.write_text("", encoding="utf-8")
-
-    workflow = ArchiveVerifyWorkflow(
-        market_type=MarketType.spot,
-        data_freq=DataFrequency.daily,
-        data_type=DataType.klines,
-        symbols=["BTCUSDT"],
-        archive_home=tmp_path,
+    result = ArchiveVerifyWorkflow(
+        MarketType.spot,
+        DataFrequency.daily,
+        DataType.klines,
+        ["BTCUSDT"],
+        tmp_path,
         interval="1m",
+        keep_failed=keep_failed,
         n_workers=1,
-    )
-
-    result = workflow.run()
+    ).run()
 
     assert isinstance(result, VerifyResult)
-    assert result.verified == 1
     assert result.failed == 1
-    assert result.skipped == 0
-    assert result.orphan_zips == 1
-    assert result.orphan_checksums == 1
     assert set(result.failed_details) == {failed}
     assert result.failed_details[failed]
-
-    passed_markers = list(base_dir.glob("passed.zip.*.verified"))
-    assert len(passed_markers) == 1
-    assert not (base_dir / "passed.zip.verified").exists()
-
-    assert not failed.exists()
-    assert not (base_dir / "failed.zip.CHECKSUM").exists()
-    assert not failed_marker.exists()
-
-    assert orphan_zip.exists()
-    assert not orphan_zip_marker.exists()
-    assert not orphan_checksum.exists()
-    assert not orphan_checksum_marker.exists()
+    assert failed.exists() is keep_failed
+    assert checksum.exists() is keep_failed
+    assert set(directory.glob("*.verified")) == {legacy, malformed}
 
 
-def test_verify_workflow_keep_failed_preserves_files(tmp_path) -> None:
-    base_dir = _symbol_verify_dir(tmp_path)
-    failed = _write_verify_pair(base_dir, "failed.zip", content=b"failed")
-    checksum_path = base_dir / "failed.zip.CHECKSUM"
-    checksum_path.write_text(
-        f"{hashlib.sha256(b'wrong').hexdigest()}  failed.zip\n", encoding="utf-8"
-    )
-    legacy_marker = base_dir / "failed.zip.verified"
-    legacy_marker.write_text("", encoding="utf-8")
-    timestamped_marker = base_dir / "failed.zip.100.verified"
-    timestamped_marker.write_text("", encoding="utf-8")
-
-    workflow = ArchiveVerifyWorkflow(
-        market_type=MarketType.spot,
-        data_freq=DataFrequency.daily,
-        data_type=DataType.klines,
-        symbols=["BTCUSDT"],
-        archive_home=tmp_path,
-        interval="1m",
-        keep_failed=True,
-        n_workers=1,
-    )
-
-    result = workflow.run()
-
-    assert isinstance(result, VerifyResult)
-    assert result.failed == 1
-    assert failed.exists()
-    assert checksum_path.exists()
-    assert not legacy_marker.exists()
-    assert not timestamped_marker.exists()
-
-
-def test_verify_workflow_cleans_all_orphan_markers(
-    tmp_path: Path,
+@pytest.mark.parametrize("count", [1, 24])
+def test_verify_reuses_one_scan_per_directory_for_results_and_orphans(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, directory_scans: Counter[Path], count: int
 ) -> None:
-    base_dir = _symbol_verify_dir(tmp_path)
-    orphan_zip_a = base_dir / "orphan-a.zip"
-    orphan_zip_b = base_dir / "orphan-b.zip"
-    orphan_zip_a.parent.mkdir(parents=True, exist_ok=True)
-    orphan_zip_a.write_bytes(b"orphan-a")
-    orphan_zip_b.write_bytes(b"orphan-b")
+    def set_source_mtimes(path: Path) -> None:
+        os.utime(path, (1000.1, 1000.1))
+        os.utime(path.with_suffix(".zip.CHECKSUM"), (1000.9, 1000.9))
 
-    orphan_checksum = base_dir / "missing.zip.CHECKSUM"
-    orphan_checksum.write_text("checksum", encoding="utf-8")
+    symbols = ["BTCUSDT", "ETHUSDT"]
+    directories = [_symbol_verify_dir(tmp_path, symbol=symbol) for symbol in symbols]
+    expected_markers = set()
+    for directory, suffix in zip(directories, (".zip", ".zip.CHECKSUM"), strict=True):
+        # Hashing this pair would fail. The newest valid marker is exactly fresh.
+        fresh = _write_verify_pair(directory, "fresh.zip")
+        fresh.write_bytes(b"changed")
+        set_source_mtimes(fresh)
+        for name in ("fresh.zip.1.verified", "fresh.zip.001001.verified", "other.zip.1.verified"):
+            (directory / name).touch()
+            expected_markers.add(directory / name)
 
-    marker_a = base_dir / "orphan-a.zip.100.verified"
-    marker_b = base_dir / "orphan-b.zip.bad.verified"
-    marker_c = base_dir / "missing.zip.200.verified"
-    unrelated_marker = base_dir / "keep.zip.300.verified"
-    marker_a.write_text("", encoding="utf-8")
-    marker_b.write_text("", encoding="utf-8")
-    marker_c.write_text("", encoding="utf-8")
-    unrelated_marker.write_text("", encoding="utf-8")
+        for index in range(count):
+            pair = _write_verify_pair(directory, f"pair-{index}.zip")
+            set_source_mtimes(pair)
+            (directory / f"orphan-{index}{suffix}").touch()
+            for name in (pair.name, f"orphan-{index}.zip"):
+                (directory / f"{name}.1000.verified").touch()
+                for ending in (".verified", ".bad.extra.verified", ".+9999.verified"):
+                    marker = directory / f"{name}{ending}"
+                    marker.touch()
+                    expected_markers.add(marker)
+            expected_markers.add(directory / f"{pair.name}.2000.verified")
 
-    workflow = ArchiveVerifyWorkflow(
-        market_type=MarketType.spot,
-        data_freq=DataFrequency.daily,
-        data_type=DataType.klines,
-        symbols=["BTCUSDT"],
-        archive_home=tmp_path,
+    def forbidden_glob(*args: object, **kwargs: object) -> Never:
+        raise AssertionError("cleanup must reuse the symbol scan")
+
+    monkeypatch.setattr(Path, "glob", forbidden_glob)
+    monkeypatch.setattr(time, "time", lambda: 2000.5)
+    result = ArchiveVerifyWorkflow(
+        MarketType.spot,
+        DataFrequency.daily,
+        DataType.klines,
+        symbols,
+        tmp_path,
         interval="1m",
         n_workers=1,
-    )
-
-    result = workflow.run()
+    ).run()
 
     assert isinstance(result, VerifyResult)
-    assert not marker_a.exists()
-    assert not marker_b.exists()
-    assert not marker_c.exists()
-    assert unrelated_marker.exists()
-    assert not orphan_checksum.exists()
+    assert result.skipped == 2
+    assert result.verified == 2 * count
+    assert result.failed == 0
+    assert result.orphan_zips == result.orphan_checksums == count
+    assert directory_scans == dict.fromkeys(directories, 1)
+    assert {
+        path
+        for directory in directories
+        for path in directory.iterdir()
+        if path.name.endswith(".verified")
+    } == expected_markers
+    for index in range(count):
+        assert (directories[0] / f"orphan-{index}.zip").exists()
+        assert not (directories[1] / f"orphan-{index}.zip.CHECKSUM").exists()
 
 
 def test_verify_workflow_marker_timestamp_rounding(tmp_path) -> None:
@@ -1369,7 +1300,7 @@ async def test_archive_download_missing_aria2_preserves_replacement_archive(
     target = paths[replacement == "checksum"]
     control = target.with_name(target.name + ".aria2")
     control.write_bytes(b"unfinished-transfer")
-    marker = paths[0].with_name(paths[0].name + ".verified")
+    marker = paths[0].with_name(paths[0].name + ".123.verified")
     marker.write_bytes(b"verified-state")
     before = {
         path.relative_to(tmp_path): path.read_bytes() if path.is_file() else None
@@ -1491,38 +1422,3 @@ async def test_archive_download_reuses_prepared_executable_after_replacement(
     assert result.downloaded == 1
     assert result.failed == 0
     assert local.read_bytes() == b"replacement"
-
-
-@pytest.mark.parametrize("orphan_suffix", [".zip", ".zip.CHECKSUM"])
-@pytest.mark.parametrize("other_orphan", [False, True])
-def test_verify_orphan_markers_preserve_single_target_matching(
-    tmp_path, monkeypatch, orphan_suffix, other_orphan
-):
-    directory = _symbol_verify_dir(tmp_path)
-    directory.mkdir(parents=True)
-    orphan = directory / f"orphan{orphan_suffix}"
-    orphan.write_bytes(b"orphan")
-    if other_orphan:
-        (directory / "other.zip").write_bytes(b"orphan")
-    marker = directory / "orphan.zip.bad.extra.verified"
-    marker.touch()
-    unrelated = directory / "unrelated.zip.bad.extra.verified"
-    unrelated.touch()
-
-    def forbidden_glob(*args, **kwargs):
-        raise AssertionError("orphan cleanup must reuse the symbol scan")
-
-    monkeypatch.setattr(Path, "glob", forbidden_glob)
-    result = ArchiveVerifyWorkflow(
-        MarketType.spot,
-        DataFrequency.daily,
-        DataType.klines,
-        ["BTCUSDT"],
-        tmp_path,
-        interval="1m",
-        n_workers=1,
-    ).run()
-    assert isinstance(result, VerifyResult)
-    assert marker.exists() is other_orphan
-    assert unrelated.exists()
-    assert orphan.exists() is (orphan_suffix == ".zip")

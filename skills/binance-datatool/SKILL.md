@@ -105,4 +105,4 @@ checksums and keeps orphan ZIPs for repair.
 Report `summary.verified` as ZIPs that passed SHA256 in this run. Report cached `skipped`
 ZIPs, failures, and orphans separately. An empty scan can exit `0`, so check `total_zips`
 before reporting that files passed. After Ctrl-C, exit `130` has no completed result.
-Rerun the same verification to reuse saved markers.
+Rerun the same verification to reuse fresh [timestamped markers](references/json-results.md#verify).

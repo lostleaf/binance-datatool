@@ -1,5 +1,19 @@
 # Migration notes
 
+## Unreleased
+
+### Verification markers
+
+Only [timestamped markers](archive-protocol.md#verification-markers) with ASCII digits
+now count for verification and cleanup. Untimestamped names such as
+`BTCUSDT-1m-2025-01-01.zip.verified` already could not skip hashing. Python's `int()`
+previously accepted timestamps such as `+1000`, `1_000` and `１０００`. If no other fresh
+valid marker exists, Datatool will verify those pairs again.
+
+There is no archive-wide cleanup. Obsolete files stay on disk, even after verification
+or a download update. Use `verify --dry-run` to preview pending ZIPs. Only a successful
+SHA256 comparison during a real `verify` writes a fresh marker.
+
 ## 0.4.0
 
 ### Market type alias

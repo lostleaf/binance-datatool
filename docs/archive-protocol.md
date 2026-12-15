@@ -52,24 +52,26 @@ for datasets that use a bare pair.
 
 ## Verification markers
 
-For a paired ZIP and checksum, a scan reads timestamps from `{zip_name}.{timestamp}.verified`
-using Python's `int()`. If the greatest parsed timestamp is at least
-`ceil(max(zip_mtime, checksum_mtime))` in seconds, verification skips hashing. If either
-file's contents change while both mtimes stay the same, a fresh marker still skips the
-hash check. A marker named only `{zip_name}.verified` provides no timestamp.
+Datatool recognizes only `{zip_name}.{timestamp}.verified`, for example
+`BTCUSDT-1m-2025-01-01.zip.001234.verified`. The full ZIP basename matches literally,
+including dots and glob characters. The timestamp is a decimal integer written with one
+or more ASCII digits (`[0-9]+`). Zero and leading zeros are valid.
 
-Cleanup also recognizes untimestamped markers and names with a single component before
-`.verified` after the ZIP name, even if that component cannot be parsed. Clearing one target
-via `clear_markers` or `clear_markers_many` also uses the broader `{zip_name}.*.verified`
-glob, which can match several dotted components. Orphan cleanup uses this broader pattern
-when a directory has exactly one orphan target. Grouped cleanup and
-`collect_markers_by_zip` use the untimestamped and single-component forms.
+Verification, `collect_markers_by_zip`, `clear_markers`, `clear_markers_many` and download
+invalidation all use this rule, regardless of the number of targets. They ignore
+untimestamped and malformed names and leave them on disk. See the
+[migration notes](migration.md#unreleased) for the effect on existing archives.
+
+For a paired ZIP and checksum, verification skips SHA256 when the greatest matching
+timestamp is at least `ceil(max(zip_mtime, checksum_mtime))` in seconds. If either file's
+contents change while both mtimes stay the same, a fresh marker still skips the hash
+check. With no fresh marker, a real verify hashes the pair.
 
 A real verify keeps orphan ZIPs, deletes orphan checksums, and clears their matched
 markers. For each completed hash, the parent clears discovered markers. On success it
 touches a marker dated with the later of the current whole second and the rounded-up source
-mtime. On failure it deletes the pair unless `--keep-failed` is set. It reports progress
-after applying these effects.
+mtime. On failure it writes no marker and deletes the pair unless `--keep-failed` is set. It reports
+progress after applying these effects.
 
 After an interrupt, rerun the same verification. The next run can reuse fresh markers.
 It rehashes a pair if the worker finished hashing but the parent had yet to save its

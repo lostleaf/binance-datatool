@@ -5,13 +5,12 @@ import os
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 from binance_datatool.common.path import archive_path_parts
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Iterator, Sequence
     from pathlib import Path
 
     from binance_datatool.common import DataFrequency, DataType, MarketType
@@ -83,54 +82,32 @@ def _source_freshness_timestamp(zip_mtime: float, checksum_mtime: float) -> int:
     return math.ceil(max(zip_mtime, checksum_mtime))
 
 
-def _match_marker_to_zip(marker_name: str, zip_names: set[str]) -> str | None:
-    without_suffix = marker_name.removesuffix(".verified")
-    if without_suffix in zip_names:
-        return without_suffix
-
-    last_dot = without_suffix.rfind(".")
-    if last_dot != -1 and without_suffix[:last_dot] in zip_names:
-        return without_suffix[:last_dot]
-
-    return None
+def _parse_marker(name: str) -> tuple[str, int] | None:
+    if not name.endswith(".verified"):
+        return None
+    zip_name, _, timestamp = name.removesuffix(".verified").rpartition(".")
+    if not zip_name or not timestamp.isascii() or not timestamp.isdigit():
+        return None
+    return zip_name, int(timestamp)
 
 
-def _parse_marker_timestamps(
-    verified_names: set[str],
-    zip_names: set[str],
-) -> dict[str, list[int]]:
-    markers: dict[str, list[int]] = defaultdict(list)
-    for name in verified_names:
-        without_suffix = name.removesuffix(".verified")
-        last_dot = without_suffix.rfind(".")
-        if last_dot == -1:
-            continue
-
-        ts_str = without_suffix[last_dot + 1 :]
-        zip_name = without_suffix[:last_dot]
-        try:
-            ts = int(ts_str)
-        except ValueError:
-            continue
-
-        if zip_name in zip_names:
-            markers[zip_name].append(ts)
-
-    return dict(markers)
+def _matching_markers(directory: Path, zip_names: set[str]) -> Iterator[tuple[str, Path]]:
+    for path in directory.glob("*.verified"):
+        marker = _parse_marker(path.name)
+        if marker is not None and marker[0] in zip_names:
+            yield marker[0], path
 
 
 def collect_markers_by_zip(zip_paths: Sequence[Path]) -> dict[Path, list[Path]]:
-    """Group untimestamped and single-component markers by ZIP. Omit ZIPs without matches."""
+    """Group timestamped verification markers by ZIP. Omit ZIPs without matches."""
     dirs_to_zip_names: dict[Path, set[str]] = defaultdict(set)
     for zip_path in zip_paths:
         dirs_to_zip_names[zip_path.parent].add(zip_path.name)
 
     markers_by_zip: dict[Path, list[Path]] = defaultdict(list)
     for dir_path, zip_names in dirs_to_zip_names.items():
-        for marker_path in dir_path.glob("*.verified"):
-            zip_name = _match_marker_to_zip(marker_path.name, zip_names)
-            if zip_name is not None:
-                markers_by_zip[dir_path / zip_name].append(marker_path)
+        for zip_name, marker_path in _matching_markers(dir_path, zip_names):
+            markers_by_zip[dir_path / zip_name].append(marker_path)
 
     return dict(markers_by_zip)
 
@@ -150,25 +127,15 @@ class SymbolArchiveDir:
         return self.path / f"{zip_name}.CHECKSUM"
 
     def clear_markers(self, zip_name: str) -> None:
-        """Clear untimestamped markers and all names matching the single-target marker glob."""
+        """Clear timestamped verification markers for this literal ZIP basename."""
         self.clear_markers_many([zip_name])
 
     def clear_markers_many(self, zip_names: Collection[str]) -> None:
-        """Clear markers with the broad glob for one target or one suffix component for groups."""
+        """Clear timestamped verification markers for the given ZIP basenames in one pass."""
         if not zip_names:
             return
-
-        if len(zip_names) == 1:
-            zip_name = next(iter(zip_names))
-            (self.path / f"{zip_name}.verified").unlink(missing_ok=True)
-            for marker_path in self.path.glob(f"{zip_name}.*.verified"):
-                marker_path.unlink(missing_ok=True)
-            return
-
-        zip_name_set = set(zip_names)
-        for marker_path in self.path.glob("*.verified"):
-            if _match_marker_to_zip(marker_path.name, zip_name_set) is not None:
-                marker_path.unlink(missing_ok=True)
+        for _, marker_path in _matching_markers(self.path, set(zip_names)):
+            marker_path.unlink(missing_ok=True)
 
     def max_source_mtime(self, zip_name: str) -> int:
         """Round the later ZIP or checksum mtime up to a whole second."""
@@ -206,7 +173,7 @@ class SymbolArchiveDir:
 
         zip_entries: dict[str, os.DirEntry[str]] = {}
         checksum_entries: dict[str, os.DirEntry[str]] = {}
-        verified_names: set[str] = set()
+        verified_names: list[str] = []
         with entries:
             for entry in entries:
                 name = entry.name
@@ -215,27 +182,21 @@ class SymbolArchiveDir:
                 elif name.endswith(".zip.CHECKSUM"):
                     checksum_entries[name] = entry
                 elif name.endswith(".verified"):
-                    verified_names.add(name)
+                    verified_names.append(name)
 
         zip_names = set(zip_entries)
         checksum_zip_names = {name.removesuffix(".CHECKSUM") for name in checksum_entries}
         marker_targets = zip_names | checksum_zip_names
-        orphan_targets = zip_names ^ checksum_zip_names
-        single_orphan = next(iter(orphan_targets)) if len(orphan_targets) == 1 else None
         markers_by_zip: dict[Path, list[Path]] = defaultdict(list)
+        newest: dict[str, int] = {}
         for marker_name in verified_names:
-            # Single-orphan cleanup historically uses the broader single-target
-            # glob, including malformed suffixes with multiple dots.
-            if single_orphan is not None and (
-                marker_name == f"{single_orphan}.verified"
-                or fnmatchcase(marker_name, f"{single_orphan}.*.verified")
-            ):
-                zip_name = single_orphan
-            else:
-                zip_name = _match_marker_to_zip(marker_name, marker_targets)
-            if zip_name is not None:
+            marker = _parse_marker(marker_name)
+            if marker is None:
+                continue
+            zip_name, timestamp = marker
+            if zip_name in marker_targets:
                 markers_by_zip[self.path / zip_name].append(self.path / marker_name)
-        marker_timestamps = _parse_marker_timestamps(verified_names, zip_names)
+                newest[zip_name] = max(timestamp, newest.get(zip_name, timestamp))
 
         to_verify: list[Path] = []
         orphan_zips: list[Path] = []
@@ -247,8 +208,8 @@ class SymbolArchiveDir:
                 orphan_zips.append(self.path / zip_name)
                 continue
 
-            timestamps = marker_timestamps.get(zip_name)
-            if timestamps and max(timestamps) >= _source_freshness_timestamp(
+            timestamp = newest.get(zip_name)
+            if timestamp is not None and timestamp >= _source_freshness_timestamp(
                 zip_entries[zip_name].stat().st_mtime, checksum_entry.stat().st_mtime
             ):
                 skipped += 1

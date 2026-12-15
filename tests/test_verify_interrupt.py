@@ -17,7 +17,7 @@ import pytest
 from binance_datatool.archive import SymbolArchiveDir, create_symbol_archive_dir
 from binance_datatool.common import DataFrequency, DataType, MarketType
 from binance_datatool.common.progress import LogReporter
-from binance_datatool.workflow import ArchiveVerifyWorkflow
+from binance_datatool.workflow import ArchiveVerifyWorkflow, VerifyResult
 
 # Four reported CPUs select two workers through the existing default.
 CHILD = """
@@ -267,7 +267,6 @@ def test_verify_mixed_outcomes_use_scan_markers_and_order_failures(
     tmp_path, monkeypatch, keep_failed
 ):
     paths = []
-    old_markers = []
     for symbol, names in (
         ("ETHUSDT", ["a-slow.zip", "z-failed.zip"]),
         ("BTCUSDT", ["a-failed.zip", "z-passed.zip"]),
@@ -290,7 +289,6 @@ def test_verify_mixed_outcomes_use_scan_markers_and_order_failures(
             for suffix in (".verified", ".1.verified", ".bad.verified"):
                 marker = path.with_name(path.name + suffix)
                 marker.touch()
-                old_markers.append(marker)
     events = []
     original_tick = LogReporter.tick
 
@@ -302,9 +300,9 @@ def test_verify_mixed_outcomes_use_scan_markers_and_order_failures(
                     hashlib.sha256(b"xxxx").hexdigest()
                 )
             path = next(path for path in paths if path.name == event.name)
-            assert not any(
-                marker.exists() for marker in old_markers if marker.name.startswith(path.name)
-            )
+            assert not path.with_suffix(".zip.1.verified").exists()
+            assert path.with_suffix(".zip.verified").exists()
+            assert path.with_suffix(".zip.bad.verified").exists()
             if event.ok:
                 assert SymbolArchiveDir(path.parent).scan().skipped >= 1
             else:
@@ -327,11 +325,12 @@ def test_verify_mixed_outcomes_use_scan_markers_and_order_failures(
         keep_failed=keep_failed,
         n_workers=2,
     ).run()
+    assert isinstance(result, VerifyResult)
     assert events.index("z-failed.zip") < events.index("a-slow.zip")
     assert list(result.failed_details) == [paths[1], paths[2]]
     assert list(result.failed_details.values()) == ["checksum mismatch", "checksum mismatch"]
     assert result.verified == result.failed == 2
-    assert not any(marker.exists() for marker in old_markers)
+    assert sorted(events) == sorted(path.name for path in paths)
 
 
 def test_verify_failed_marker_write_does_not_advance_progress(tmp_path, monkeypatch):
@@ -366,6 +365,7 @@ def test_verify_dry_run_never_starts_workers_or_changes_files(tmp_path, monkeypa
     (directory / "000000.zip.verified").touch()
     (directory / "orphan.zip").write_bytes(b"orphan")
     (directory / "orphan.zip.bad.verified").touch()
+    (directory / "orphan.zip.1.verified").touch()
     (directory / "missing.zip.CHECKSUM").write_text("bad")
     before = {path: path.read_bytes() for path in directory.iterdir()}
 

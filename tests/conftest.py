@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import os
+from collections import Counter
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
@@ -8,6 +12,10 @@ import pytest
 from tenacity import wait_none
 
 from binance_datatool.archive import ArchiveFile
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from contextlib import AbstractContextManager
 
 
 class FakeArchiveClient:
@@ -65,6 +73,32 @@ class FakeArchiveClient:
             )
             for symbol in symbols
         }
+
+
+@pytest.fixture
+def directory_scans(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Counter[Path]:
+    """Count direct scans and nonrecursive globs under the temporary archive home."""
+    counts: Counter[Path] = Counter()
+    scandir = os.scandir
+    glob = Path.glob
+
+    def count_scan(
+        path: str | Path | int = ".",
+    ) -> AbstractContextManager[Iterator[os.DirEntry[str]]]:
+        if isinstance(path, (str, Path)) and Path(path).is_relative_to(tmp_path):
+            counts[Path(path)] += 1
+        return scandir(path)
+
+    def count_glob(directory: Path, pattern: str) -> Iterator[Path]:
+        before = counts[directory]
+        yield from glob(directory, pattern)
+        # Some Python versions cache os.scandir inside pathlib, bypassing count_scan.
+        if directory.is_relative_to(tmp_path) and counts[directory] == before:
+            counts[directory] += 1
+
+    monkeypatch.setattr(os, "scandir", count_scan)
+    monkeypatch.setattr(Path, "glob", count_glob)
+    return counts
 
 
 @pytest.fixture

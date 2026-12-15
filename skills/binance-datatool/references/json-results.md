@@ -90,6 +90,7 @@ planned, missing, or deleted file.
 ## verify
 
 Verification counts local ZIPs. The sibling checksum participates in the comparison.
+Caching and cleanup use the same [verification marker rules](https://github.com/lostleaf/binance-datatool/blob/main/docs/archive-protocol.md#verification-markers).
 
 | Summary field | Mode | Meaning |
 |---------------|------|---------|

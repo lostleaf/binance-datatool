@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from binance_datatool.archive import SymbolArchiveDir, create_symbol_archive_dir
 from binance_datatool.archive.symbol_dir import collect_markers_by_zip
 from binance_datatool.common import DataFrequency, DataType, MarketType
+
+if TYPE_CHECKING:
+    from collections import Counter
 
 
 def _write_verify_pair(base_dir: Path, name: str) -> Path:
@@ -68,59 +72,65 @@ def test_create_symbol_archive_dir_builds_expected_path(
     assert dir_obj.path == tmp_path / expected
 
 
-def test_clear_markers_removes_legacy_and_timestamped_markers(tmp_path: Path) -> None:
-    dir_obj = SymbolArchiveDir(tmp_path)
-    _write_verify_pair(tmp_path, "sample.zip")
-    legacy_marker = tmp_path / "sample.zip.verified"
-    fresh_marker = tmp_path / "sample.zip.100.verified"
-    stale_marker = tmp_path / "sample.zip.200.verified"
-    legacy_marker.write_text("", encoding="utf-8")
-    fresh_marker.write_text("", encoding="utf-8")
-    stale_marker.write_text("", encoding="utf-8")
-
-    dir_obj.clear_markers("sample.zip")
-
-    assert not legacy_marker.exists()
-    assert not fresh_marker.exists()
-    assert not stale_marker.exists()
-
-
-def test_clear_markers_many_single_zip_cleans_malformed_marker(tmp_path: Path) -> None:
-    dir_obj = SymbolArchiveDir(tmp_path)
-    _write_verify_pair(tmp_path, "sample.zip")
-    _write_verify_pair(tmp_path, "other.zip")
-    malformed_marker = tmp_path / "sample.zip.bad.verified"
-    unrelated_marker = tmp_path / "other.zip.100.verified"
-    malformed_marker.write_text("", encoding="utf-8")
-    unrelated_marker.write_text("", encoding="utf-8")
-
-    dir_obj.clear_markers_many({"sample.zip"})
-
-    assert not malformed_marker.exists()
-    assert unrelated_marker.exists()
+MARKER_CASES = [
+    (".0.verified", True),
+    (".123.verified", True),
+    (".000123.verified", True),
+    (".verified", False),
+    ("..verified", False),
+    (".bad.verified", False),
+    (".bad.extra.verified", False),
+    (".-1.verified", False),
+    (".+123.verified", False),
+    (".1_000.verified", False),
+    (".１２３.verified", False),
+    (". 123.verified", False),
+    (".123.verified.bak", False),
+]
 
 
-def test_clear_markers_many_multiple_zips_keeps_unrelated_markers(tmp_path: Path) -> None:
-    dir_obj = SymbolArchiveDir(tmp_path)
-    _write_verify_pair(tmp_path, "a.zip")
-    _write_verify_pair(tmp_path, "b.zip")
-    _write_verify_pair(tmp_path, "c.zip")
+@pytest.mark.parametrize(("suffix", "valid"), MARKER_CASES)
+def test_scan_accepts_only_ascii_timestamp_markers(
+    tmp_path: Path, suffix: str, valid: bool
+) -> None:
+    path = _write_verify_pair(tmp_path, "sample.[12].zip")
+    mtime = 0 if suffix == ".0.verified" else 123
+    os.utime(path, (mtime, mtime))
+    os.utime(tmp_path / "sample.[12].zip.CHECKSUM", (mtime, mtime))
+    (tmp_path / f"{path.name}{suffix}").touch()
+    (tmp_path / "sample.1.zip.999.verified").touch()
 
-    a_legacy = tmp_path / "a.zip.verified"
-    a_legacy.write_text("", encoding="utf-8")
-    b_timestamped = tmp_path / "b.zip.100.verified"
-    b_timestamped.write_text("", encoding="utf-8")
-    b_malformed = tmp_path / "b.zip.bad.verified"
-    b_malformed.write_text("", encoding="utf-8")
-    c_marker = tmp_path / "c.zip.200.verified"
-    c_marker.write_text("", encoding="utf-8")
+    result = SymbolArchiveDir(tmp_path).scan()
 
-    dir_obj.clear_markers_many({"a.zip", "b.zip"})
+    assert result.skipped == int(valid)
+    assert result.to_verify == ([] if valid else [path])
 
-    assert not a_legacy.exists()
-    assert not b_timestamped.exists()
-    assert not b_malformed.exists()
-    assert c_marker.exists()
+
+@pytest.mark.parametrize(("suffix", "valid"), MARKER_CASES)
+@pytest.mark.parametrize("operation", ["single", "batch_one", "batch_many"])
+def test_clear_markers_only_removes_matching_targets(
+    tmp_path: Path, suffix: str, valid: bool, operation: str
+) -> None:
+    directory = SymbolArchiveDir(tmp_path)
+    name = "sample.[12].zip"
+    marker = tmp_path / f"{name}{suffix}"
+    neighbor = tmp_path / "sample.1.zip.999.verified"
+    other = tmp_path / "other.zip.456.verified"
+    valid_marker = tmp_path / f"{name}.42.verified"
+    for path in (marker, neighbor, other, valid_marker):
+        path.touch()
+
+    if operation == "single":
+        directory.clear_markers(name)
+    elif operation == "batch_one":
+        directory.clear_markers_many([name])
+    else:
+        directory.clear_markers_many([name, "other.zip"])
+
+    assert not valid_marker.exists()
+    assert marker.exists() is not valid
+    assert neighbor.exists()
+    assert other.exists() is (operation != "batch_many")
 
 
 @pytest.mark.parametrize(
@@ -304,33 +314,40 @@ def test_collect_markers_by_zip_returns_empty_for_no_markers(tmp_path: Path) -> 
     assert collect_markers_by_zip([zip_path]) == {}
 
 
-def test_collect_markers_by_zip_collects_legacy_timestamped_and_malformed_markers(
-    tmp_path: Path,
+@pytest.mark.parametrize(("suffix", "valid"), MARKER_CASES)
+def test_collect_markers_by_zip_matches_literal_basename(
+    tmp_path: Path, suffix: str, valid: bool
 ) -> None:
-    zip_path = _write_verify_pair(tmp_path, "a.zip")
-    legacy = tmp_path / "a.zip.verified"
-    timestamped = tmp_path / "a.zip.100.verified"
-    malformed = tmp_path / "a.zip.bad.verified"
-    legacy.touch()
-    timestamped.touch()
-    malformed.touch()
+    target = tmp_path / "sample.[12].zip"
+    marker = tmp_path / f"{target.name}{suffix}"
+    marker.touch()
+    (tmp_path / "sample.1.zip.999.verified").touch()
 
-    result = collect_markers_by_zip([zip_path])
-
-    assert zip_path in result
-    assert set(result[zip_path]) == {legacy, timestamped, malformed}
+    assert collect_markers_by_zip([target]) == ({target: [marker]} if valid else {})
 
 
-def test_collect_markers_by_zip_handles_multiple_directories(tmp_path: Path) -> None:
-    dir_a = tmp_path / "dir_a"
-    dir_b = tmp_path / "dir_b"
-    zip_a = _write_verify_pair(dir_a, "a.zip")
-    zip_b = _write_verify_pair(dir_b, "b.zip")
-    marker_a = dir_a / "a.zip.100.verified"
-    marker_b = dir_b / "b.zip.200.verified"
-    marker_a.touch()
-    marker_b.touch()
+@pytest.mark.parametrize("count", [1, 24])
+def test_batch_marker_operations_scan_each_directory_once(
+    tmp_path: Path, directory_scans: Counter[Path], count: int
+) -> None:
+    directories = [tmp_path / "BTCUSDT", tmp_path / "ETHUSDT"]
+    names = [f"sample-{index}.zip" for index in range(count)]
+    expected = {}
+    for directory in directories:
+        directory.mkdir()
+        for name in names:
+            marker = directory / f"{name}.123.verified"
+            marker.touch()
+            (directory / f"{name}.bad.verified").touch()
+            expected[directory / name] = [marker]
 
-    result = collect_markers_by_zip([zip_a, zip_b])
+    assert collect_markers_by_zip(list(expected)) == expected
+    assert directory_scans == dict.fromkeys(directories, 1)
 
-    assert result == {zip_a: [marker_a], zip_b: [marker_b]}
+    directory_scans.clear()
+    for directory in directories:
+        SymbolArchiveDir(directory).clear_markers_many(names)
+    assert directory_scans == dict.fromkeys(directories, 1)
+    for path, (marker,) in expected.items():
+        assert not marker.exists()
+        assert path.with_suffix(".zip.bad.verified").exists()
