@@ -33,10 +33,21 @@ class Aria2NotFoundError(FileNotFoundError):
 
 @dataclass(slots=True, frozen=True)
 class DownloadRequest:
-    """Save the download to local_path even when the URL has a different filename."""
+    """Save the download to local_path even when the URL has a different filename.
+
+    Construction raises ValueError if the filename or parent path has leading or
+    trailing whitespace or contains a carriage return or newline.
+    """
 
     url: str
     local_path: Path
+
+    def __post_init__(self) -> None:
+        # aria2 trims each option and reads one per line. A changed path can overwrite
+        # a different file even when the transfer reports success.
+        for value in (self.local_path.name, str(self.local_path.parent)):
+            if value != value.strip() or "\r" in value or "\n" in value:
+                raise ValueError(f"Invalid whitespace in aria2 download path: {self.local_path!r}")
 
 
 @dataclass(slots=True)

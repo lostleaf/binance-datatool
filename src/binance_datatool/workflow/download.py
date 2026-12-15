@@ -184,14 +184,15 @@ class ArchiveDownloadWorkflow:
         if download_func is None:
             download_func = prepare_archive_downloader(stdout_to_stderr=self.stdout_to_stderr)
 
-        self.archive_home.mkdir(parents=True, exist_ok=True)
-        self._invalidate_verified_markers(diff_result.to_download)
-        self._delete_updated_files(diff_result.to_download)
-
+        # Validate every destination before removing any existing files or markers.
         requests = [
             DownloadRequest(url=entry.url, local_path=entry.local_path)
             for entry in diff_result.to_download
         ]
+
+        self.archive_home.mkdir(parents=True, exist_ok=True)
+        self._invalidate_verified_markers(diff_result.to_download)
+        self._delete_updated_files(diff_result.to_download)
 
         logger.info("downloading {} file(s)", len(requests))
         aria2_result = download_func(

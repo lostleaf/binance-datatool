@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
 
 import pytest
 from loguru import logger
@@ -15,9 +15,6 @@ from binance_datatool.archive.downloader import (
     download_archive_files,
 )
 from binance_datatool.common.progress import make_reporter
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_download_archive_files_raises_when_aria2_is_missing(monkeypatch, tmp_path) -> None:
@@ -39,25 +36,42 @@ def test_download_archive_files_raises_when_aria2_is_missing(monkeypatch, tmp_pa
         )
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        " report.zip",
+        "report.zip ",
+        "rep\nort.zip",
+        "rep\rort.zip",
+        "dir /file.zip",
+        "a\nb/file.zip",
+    ],
+)
+def test_download_request_rejects_unsafe_whitespace(tmp_path: Path, path: str) -> None:
+    with pytest.raises(ValueError):
+        DownloadRequest(url="https://example.com/source.zip", local_path=tmp_path / path)
+
+
 def test_download_uses_requested_filename(monkeypatch, tmp_path) -> None:
     request = DownloadRequest(
         url="https://example.com/source.zip",
-        local_path=tmp_path / "archive" / "renamed.zip",
+        local_path=tmp_path / "archive" / "renamed file.zip",
     )
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/aria2c")
 
     def fake_run(cmd, **kwargs):
-        with open(cmd[cmd.index("-i") + 1], encoding="utf-8") as input_file:
-            assert input_file.read().splitlines() == [
-                request.url,
-                f"  dir={request.local_path.parent}",
-                "  out=renamed.zip",
-            ]
+        url, directory, output = (
+            Path(cmd[cmd.index("-i") + 1]).read_text(encoding="utf-8").splitlines()
+        )
+        target = Path(directory.removeprefix("  dir=")) / output.removeprefix("  out=")
+        target.write_bytes(url.encode())
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr("subprocess.run", fake_run)
     result = download_archive_files([request], inherit_proxy=False)
     assert result.succeeded == 1
+    assert request.local_path.read_bytes() == request.url.encode()
+    assert not (request.local_path.parent / "source.zip").exists()
 
 
 def test_download_archive_files_strips_proxy_env_by_default(monkeypatch, tmp_path) -> None:
