@@ -50,7 +50,7 @@ def verify_single_file(zip_path: Path) -> VerifyFileResult:
     except Exception as exc:
         return VerifyFileResult(zip_path=zip_path, passed=False, detail=str(exc))
 
-    if actual == expected:
+    if actual == expected.lower():
         return VerifyFileResult(zip_path=zip_path, passed=True, detail="")
 
     return VerifyFileResult(zip_path=zip_path, passed=False, detail="checksum mismatch")

@@ -34,6 +34,15 @@ def test_verify_single_file_passes() -> None:
     assert result.detail == ""
 
 
+def test_verify_single_file_accepts_uppercase_checksum(tmp_path: Path) -> None:
+    zip_path = tmp_path / "file.zip"
+    zip_path.write_bytes(b"archive payload")
+    digest = calc_sha256(zip_path).upper()
+    (tmp_path / "file.zip.CHECKSUM").write_text(f"{digest}  file.zip\n", encoding="utf-8")
+
+    assert verify_single_file(zip_path).passed
+
+
 def test_verify_single_file_fails(tmp_path) -> None:
     zip_path = tmp_path / "BTCUSDT-1m-2020-01-01.zip"
     zip_path.write_bytes(b"not the sample payload")
