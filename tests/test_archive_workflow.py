@@ -1254,10 +1254,10 @@ async def test_archive_download_retains_only_final_retry_failures(
 
     def fake_run(cmd, **kwargs):
         lines = Path(cmd[cmd.index("-i") + 1]).read_text().splitlines()
-        attempts.append(lines[::2])
-        for url, directory in zip(lines[::2], lines[1::2], strict=True):
+        attempts.append(lines[::3])
+        for url, directory, output in zip(lines[::3], lines[1::3], lines[2::3], strict=True):
             if url.endswith(".zip") or (retry_succeeds and len(attempts) > 1):
-                target = Path(directory.strip().removeprefix("dir=")) / url.rsplit("/", 1)[1]
+                target = Path(directory.removeprefix("  dir=")) / output.removeprefix("  out=")
                 target.write_bytes(b"complete")
         return SimpleNamespace(returncode=1)
 
