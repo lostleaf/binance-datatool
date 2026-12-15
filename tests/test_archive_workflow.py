@@ -1254,10 +1254,10 @@ async def test_archive_download_retains_only_final_retry_failures(
 
     def fake_run(cmd, **kwargs):
         lines = Path(cmd[cmd.index("-i") + 1]).read_text().splitlines()
-        attempts.append(lines[::2])
-        for url, directory in zip(lines[::2], lines[1::2], strict=True):
+        attempts.append(lines[::3])
+        for url, directory, output in zip(lines[::3], lines[1::3], lines[2::3], strict=True):
             if url.endswith(".zip") or (retry_succeeds and len(attempts) > 1):
-                target = Path(directory.strip().removeprefix("dir=")) / url.rsplit("/", 1)[1]
+                target = Path(directory.removeprefix("  dir=")) / output.removeprefix("  out=")
                 target.write_bytes(b"complete")
         return SimpleNamespace(returncode=1)
 
@@ -1286,6 +1286,35 @@ async def test_archive_download_retains_only_final_retry_failures(
     assert len(attempts) == (2 if retry_succeeds else 3)
     assert len(attempts[0]) == 2
     assert all(len(batch) == 1 and batch[0].endswith(".CHECKSUM") for batch in attempts[1:])
+
+
+async def test_invalid_download_path_preserves_existing_archive(
+    tmp_path, sample_archive_files
+) -> None:
+    original = sample_archive_files[0]
+    local = tmp_path / original.key
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b"original")
+    marker = local.with_name(local.name + ".123.verified")
+    marker.touch()
+    invalid = ArchiveFile(key=original.key + " ", size=1, last_modified=original.last_modified)
+
+    def unexpected_download(*args, **kwargs) -> Never:
+        pytest.fail("Invalid paths must be rejected before downloading.")
+
+    workflow = ArchiveDownloadWorkflow(
+        market_type=MarketType.um,
+        data_freq=DataFrequency.monthly,
+        data_type=DataType.funding_rate,
+        symbols=["BTCUSDT"],
+        archive_home=tmp_path,
+        client=FakeArchiveClient(files_by_symbol={"BTCUSDT": [original, invalid]}),
+        download_func=unexpected_download,
+    )
+    with pytest.raises(ValueError):
+        await workflow.run()
+    assert local.read_bytes() == b"original"
+    assert marker.exists()
 
 
 @pytest.mark.parametrize("replacement", ["zip", "checksum"])

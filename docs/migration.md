@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Direct download filenames
+
+Direct Python downloads now use the filename in `DownloadRequest.local_path` even when it
+differs from the URL basename. Existing files are not renamed. If earlier downloads
+used the URL basename, check for those files before downloading again.
+
+Constructing a [DownloadRequest](../src/binance_datatool/archive/downloader.py) raises
+`ValueError` for whitespace that could change the destination in aria2's input file.
+
 ### Verification markers
 
 Only [timestamped markers](archive-protocol.md#verification-markers) with ASCII digits

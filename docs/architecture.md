@@ -42,8 +42,10 @@ For scripts consuming command results, use the
 | **Verified** | One local ZIP | The SHA256 digest matched the sibling checksum in this run. A later run can count that ZIP as skipped using a [verification marker](archive-protocol.md#verification-markers). |
 
 Download dry-runs list remote objects and return a read-only plan. A real, nonempty built-in
-plan resolves aria2 before changing the Archive home. For updated ZIPs and checksums, it
-clears matching [verification markers](archive-protocol.md#verification-markers) and removes
+plan resolves aria2 before changing the Archive home. The workflow constructs every
+[DownloadRequest](../src/binance_datatool/archive/downloader.py) to validate all destinations
+before cleanup. For updated ZIPs and checksums, the workflow clears matching
+[verification markers](archive-protocol.md#verification-markers) and removes
 the outdated objects before transfer. Otherwise an old file could look complete after a
 failed batch. Missing aria2 raises `Aria2NotFoundError` with the local archive intact. An
 empty plan or injected downloader needs no aria2.

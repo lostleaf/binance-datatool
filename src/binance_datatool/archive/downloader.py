@@ -33,13 +33,21 @@ class Aria2NotFoundError(FileNotFoundError):
 
 @dataclass(slots=True, frozen=True)
 class DownloadRequest:
-    """Set local_path.name to the filename aria2 derives from the URL.
+    """Save the download to local_path even when the URL has a different filename.
 
-    The downloader passes only the destination directory to aria2.
+    Construction raises ValueError if the filename or parent path has leading or
+    trailing whitespace or contains a carriage return or newline.
     """
 
     url: str
     local_path: Path
+
+    def __post_init__(self) -> None:
+        # aria2 trims each option and reads one per line. A changed path can overwrite
+        # a different file even when the transfer reports success.
+        for value in (self.local_path.name, str(self.local_path.parent)):
+            if value != value.strip() or "\r" in value or "\n" in value:
+                raise ValueError(f"Invalid whitespace in aria2 download path: {self.local_path!r}")
 
 
 @dataclass(slots=True)
@@ -87,6 +95,7 @@ def _write_input_file(requests: Sequence[DownloadRequest]) -> Path:
             request.local_path.parent.mkdir(parents=True, exist_ok=True)
             input_file.write(f"{request.url}\n")
             input_file.write(f"  dir={request.local_path.parent}\n")
+            input_file.write(f"  out={request.local_path.name}\n")
         return Path(input_file.name)
 
 
