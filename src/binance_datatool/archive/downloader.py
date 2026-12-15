@@ -33,10 +33,7 @@ class Aria2NotFoundError(FileNotFoundError):
 
 @dataclass(slots=True, frozen=True)
 class DownloadRequest:
-    """Set local_path.name to the filename aria2 derives from the URL.
-
-    The downloader passes only the destination directory to aria2.
-    """
+    """Save the download to local_path even when the URL has a different filename."""
 
     url: str
     local_path: Path
@@ -87,6 +84,7 @@ def _write_input_file(requests: Sequence[DownloadRequest]) -> Path:
             request.local_path.parent.mkdir(parents=True, exist_ok=True)
             input_file.write(f"{request.url}\n")
             input_file.write(f"  dir={request.local_path.parent}\n")
+            input_file.write(f"  out={request.local_path.name}\n")
         return Path(input_file.name)
 
 
