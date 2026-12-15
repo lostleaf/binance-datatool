@@ -38,9 +38,8 @@ For kline archives the filename is `{symbol}-{interval}-{date}.zip`. Other datas
 and `YYYY-MM` for monthly ones. For example, `data/spot/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2024-01.zip`
 contains one month of daily candles. The sibling `.zip.CHECKSUM` normally contains
 `{SHA256}  {filename}`. Datatool reads the first whitespace-delimited token as a
-64-character hexadecimal digest and compares it verbatim with the computed lowercase
-digest. An otherwise matching token containing uppercase A–F fails verification and
-triggers the usual [failure cleanup](#verification-markers).
+64-character hexadecimal digest and compares it with the ZIP's SHA256 digest without
+regard to letter case.
 
 Spot and USDⓈ-M perpetual names concatenate base and quote. USDⓈ-M delivery names add
 `_YYMMDD`. COIN-M contract names use `{BASE}USD_PERP` or `{BASE}USD_{YYMMDD}`.
