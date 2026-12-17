@@ -134,7 +134,6 @@ class ArchiveVerifyWorkflow:
             marker_path.unlink(missing_ok=True)
 
     def _verify_paths(self, zip_paths: list[Path]) -> tuple[int, dict[Path, str]]:
-        """Apply completed worker outcomes before reporting their progress."""
         verified = 0
         failed_details: dict[Path, str] = {}
         if not zip_paths:
@@ -182,8 +181,20 @@ class ArchiveVerifyWorkflow:
         }
 
     def run(self) -> VerifyDiffResult | VerifyResult:
-        """A dry-run scans without cleanup or hashing. A real run cleans orphans and applies
-        each comparison before reporting progress. keep_failed retains failed ZIP/checksum pairs.
+        """Set dry_run=True to scan local files without hashing or changing them.
+
+        A real run keeps orphan ZIPs, deletes orphan .CHECKSUM files and clears matching
+        markers for both. It skips pairs with fresh verification markers.
+
+        A successful check clears old markers and writes a fresh one. A failed check deletes
+        both files by default. Set keep_failed=True to retain the pair. Failure clears
+        matching markers in either case. Each pair's file changes take effect before
+        the workflow reports progress for that pair.
+
+        The call waits for results, but SHA256 checks use the spawn start method even
+        with n_workers=1. Workers must be able to import the main module safely. In
+        scripts, guard the call with ``if __name__ == "__main__":``. Dry runs and runs
+        that skip every pair start no workers, so they cannot test this guard.
         """
         logger.info("scanning local store for verify work")
         diff_result = self._scan()

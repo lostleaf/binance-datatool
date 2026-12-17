@@ -147,8 +147,13 @@ class ArchiveDownloadWorkflow:
                 entry.local_path.unlink(missing_ok=True)
 
     async def run(self) -> DiffResult | DownloadResult:
-        """Return a read-only remote/local diff for a dry-run. Otherwise replace updated objects,
-        invalidate their markers and return transfer counts and per-symbol listing errors.
+        """Set dry_run=True for a read-only comparison of remote and local files.
+
+        Before any transfer, a real run clears matching verification markers and deletes
+        all local ZIPs and checksums scheduled for replacement. The workflow does not
+        restore deleted files or markers if a transfer fails.
+
+        A real run returns transfer counts and per-symbol listing errors.
         """
         list_workflow = ArchiveListFilesWorkflow(
             market_type=self.market_type,

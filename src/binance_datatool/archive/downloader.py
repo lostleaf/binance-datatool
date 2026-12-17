@@ -159,6 +159,9 @@ def download_archive_files(
 ) -> Aria2DownloadResult:
     """Download in batches of at most 512. A failed batch retries only incomplete objects.
 
+    aria2 may overwrite an existing file at each request's local_path. It does not
+    automatically rename downloads to avoid collisions.
+
     batch_size and concurrency must be positive. max_tries includes the first attempt.
     An empty request sequence needs no aria2. A nonempty one raises Aria2NotFoundError
     if aria2c is unavailable. Set stdout_to_stderr to forward child stdout after each batch.

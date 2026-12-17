@@ -153,6 +153,10 @@ class SymbolArchiveDir:
         (self.path / f"{zip_name}.{timestamp}.verified").touch()
 
     def discard_failed(self, zip_name: str) -> None:
+        """Delete the ZIP and its .CHECKSUM file without checking the verification result.
+
+        Matching verification markers remain in place.
+        """
         self.zip_path(zip_name).unlink(missing_ok=True)
         self.checksum_path(zip_name).unlink(missing_ok=True)
 

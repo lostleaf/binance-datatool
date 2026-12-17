@@ -11,6 +11,10 @@
 For session ownership and empty or failed batch listings, consult the methods on
 [ArchiveClient](../src/binance_datatool/archive/client.py).
 
+Before verifying files in a script, see
+[`ArchiveVerifyWorkflow.run()`](../src/binance_datatool/workflow/verify.py)
+for worker startup requirements and file cleanup options.
+
 The root package exports version metadata. For helpers outside the package re-exports,
 use their defining modules under `binance_datatool`.
 
